@@ -63,7 +63,7 @@
     "body-parser@1": "^1.20.9",
     "node-pg-migrate": {
       "glob": "^14.0.6",
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.10"
     }
   },
   "devDependencies": {
