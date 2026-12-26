@@ -20,6 +20,11 @@ import { cn } from "@/lib/utils";
  * `w-full` uses would collapse to zero on a `basis-0` `flex-1`), and `min-h-0`
  * lets it shrink below that when something does. Both come out of the flex
  * algorithm's used sizes, which need no definite ancestor.
+ *
+ * `[&>div]:!block` undoes the `display: table` Radix sets inline on the
+ * content. A table grows to its widest unbreakable line, so one long name made
+ * the whole roster dialog wider than a phone and cut its buttons off. Content
+ * wider than the area still scrolls where there is a horizontal bar.
  */
 const ScrollArea = React.forwardRef(
   ({ className, children, ...props }, ref) => (
@@ -28,7 +33,7 @@ const ScrollArea = React.forwardRef(
       className={cn("relative flex flex-col overflow-hidden", className)}
       {...props}
     >
-      <ScrollAreaPrimitive.Viewport className="w-full min-h-0 flex-auto rounded-[inherit]">
+      <ScrollAreaPrimitive.Viewport className="w-full min-h-0 flex-auto rounded-[inherit] [&>div]:!block">
         {children}
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />

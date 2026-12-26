@@ -265,7 +265,7 @@ export function RosterEditor({
                       the way across with dead space after the remove button.
                       Full width and spread out, it reads as a row of controls
                       belonging to the name above it. */}
-                  <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-start">
+                  <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:shrink-0 sm:justify-start sm:gap-2">
                     {/* No Keeper Toggle */}
                     <Button
                       type="button"
@@ -326,7 +326,7 @@ export function RosterEditor({
                       value={status}
                       onChange={(e) => onUpdatePlayer(player.name, { status: e.target.value })}
                       className={cn(
-                        "player-status-select flex h-8 w-28 rounded-md border border-input bg-card px-2 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer text-foreground",
+                        "player-status-select flex h-8 w-28 min-w-0 rounded-md border border-input bg-card px-2 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer text-foreground",
                         statusClassFor(status)
                       )}
                       aria-label={`Status for ${player.name}`}

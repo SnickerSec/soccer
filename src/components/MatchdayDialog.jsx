@@ -652,7 +652,7 @@ export function MatchdayDialog({
                             : 'hover:bg-muted/40 border-transparent'
                         }`}
                       >
-                        <span className="font-semibold text-muted-foreground w-16 truncate">
+                        <span className="font-semibold text-muted-foreground w-24 shrink-0 truncate">
                           {pos}:
                         </span>
                         <div className="flex items-center gap-1 flex-1 truncate">
@@ -684,7 +684,7 @@ export function MatchdayDialog({
 
                       {/* Sub dropdown / option if bench players exist */}
                       {sitting.length > 0 && (
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           <span className="text-[10px] text-muted-foreground">Sub for:</span>
                           {sitting.map((sitVal) => {
                             const sitName = typeof sitVal === 'string' ? sitVal : sitVal?.name;
