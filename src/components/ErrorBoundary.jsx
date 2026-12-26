@@ -48,7 +48,7 @@ export class ErrorBoundary extends React.Component {
         >
           Reload the app
         </button>
-        <p className="max-w-sm break-words text-xs text-muted-foreground/70">
+        <p className="max-w-sm break-words text-xs text-muted-foreground">
           {String(this.state.error?.message || this.state.error)}
         </p>
       </div>

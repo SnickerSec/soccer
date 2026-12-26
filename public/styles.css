@@ -68,14 +68,14 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 221 83% 53%;
+    --primary: 221 83% 48%;
     --primary-foreground: 210 40% 98%;
 
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
 
     --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 43%;
 
     --accent: 210 40% 94%;
     --accent-foreground: 222 47% 11%;
@@ -153,7 +153,7 @@
     top: -40px;
     left: 0;
     background: var(--accent-blue);
-    color: white;
+    color: hsl(var(--primary-foreground));
     padding: 8px 16px;
     z-index: 10000;
     text-decoration: none;
@@ -2006,7 +2006,6 @@ footer {
 
 footer p {
     font-size: 0.9rem;
-    opacity: 0.9;
 }
 
 footer a {

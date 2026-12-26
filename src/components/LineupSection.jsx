@@ -479,7 +479,7 @@ export function LineupSection({
             a coach could see the quarter they wanted, the control for picking
             it was several screens behind them. w-full makes it a wrapped row
             of the same flex container. */}
-        <div className="w-full flex md:hidden items-center gap-2 pt-2 border-t">
+        <div className={cn("w-full flex md:hidden items-center gap-2", !readOnly && "pt-2 border-t")}>
         {/* The prev/next chevrons that used to bracket these chips are gone.
             Five chips and two chevrons, each clamped to a 44px tap target,
             came to 340px in a 332px row — and stepping through the quarters
@@ -637,7 +637,7 @@ export function LineupSection({
                             <td className="position py-1.5 pr-2 font-semibold text-muted-foreground w-24 truncate">
                               {posName}:
                             </td>
-                            <td className="player-name py-1.5 flex items-center gap-1 truncate">
+                            <td className="player-name py-1.5 flex items-center gap-1">
                               {playerObj?.number != null && (
                                 <span className="player-number text-[11px] font-bold text-muted-foreground">
                                   #{playerObj.number}
@@ -646,7 +646,7 @@ export function LineupSection({
                               {isCaptain && (
                                 <span className="captain-star text-amber-500 dark:text-amber-400 shrink-0 text-xs">⭐</span>
                               )}
-                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
+                              <span className={cn("min-w-0 break-words font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
                                 {playerName}
                               </span>
                             </td>
@@ -740,7 +740,7 @@ export function LineupSection({
                             <td className="position py-1.5 pr-2 font-semibold text-[11px] text-muted-foreground w-24 truncate">
                               {sIdx === 0 ? 'Resting:' : ''}
                             </td>
-                            <td className="player-name py-1.5 flex items-center gap-1 truncate">
+                            <td className="player-name py-1.5 flex items-center gap-1">
                               {sitObj?.number != null && (
                                 <span className="player-number text-[11px] font-bold text-muted-foreground">
                                   #{sitObj.number}
@@ -749,7 +749,7 @@ export function LineupSection({
                               {isCaptain && (
                                 <span className="captain-star text-amber-500 dark:text-amber-400 shrink-0 text-xs">⭐</span>
                               )}
-                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
+                              <span className={cn("min-w-0 break-words font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
                                 {sitName}
                               </span>
                             </td>

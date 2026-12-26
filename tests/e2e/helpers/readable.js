@@ -96,6 +96,16 @@ export function layoutFaults(el, { page = false } = {}) {
   for (const text of el.querySelectorAll('p, span, h1, h2, h3, h4, label')) {
     const b = text.getBoundingClientRect();
     if (b.width > 1 && text.checkVisibility() && !text.closest('svg, .sr-only') && !(page && text.closest('.overflow-x-auto, [data-radix-scroll-area-viewport]')) && b.right > root.right + 1) faults.push(`text runs out: ${name(text)}`);
+    // Cut mid-word by whatever holds it. Its own ellipsis would keep its box inside.
+    for (let p = text.parentElement; p && b.width > 1 && text.checkVisibility() && !text.closest('svg, .sr-only'); p = p === el ? null : p.parentElement) {
+      const { overflowX } = getComputedStyle(p);
+      if (overflowX === 'visible') continue;
+      if (/auto|scroll/.test(overflowX) && p.scrollWidth > p.clientWidth) {
+        if (p.scrollWidth > p.clientWidth + 1 && !page) faults.push(`needs scrolling sideways: ${name(text)}`);
+        break;
+      }
+      if (b.right > p.getBoundingClientRect().right + 1) { faults.push(`text cut off: ${name(text)}`); break; }
+    }
   }
   // The close button floats over the header rather than taking room in it
   const close = [...el.querySelectorAll('button')].find((b) => /^close$/i.test(name(b)))?.getBoundingClientRect();

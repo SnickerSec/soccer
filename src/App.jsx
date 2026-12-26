@@ -531,6 +531,9 @@ export default function App() {
           },
         });
         setActiveTab('roster');
+      } else {
+        // A chat app that cuts a long link short is how this happens
+        toast.error('This share link is incomplete or damaged. Ask for it to be sent again.');
       }
     }
 
