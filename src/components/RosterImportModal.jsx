@@ -180,7 +180,7 @@ export function RosterImportModal({
                           </Badge>
                         )}
                         {p.rating != null && (
-                          <span className="text-[11px] text-amber-500 font-bold">
+                          <span className="text-[11px] text-amber-700 dark:text-amber-500 font-bold">
                             ⭐ {p.rating}/5
                           </span>
                         )}

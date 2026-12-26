@@ -113,14 +113,14 @@ export function RosterEditor({
       {/* Roster Table Card */}
       <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b bg-muted/30">
-          <div className="flex items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <h3 className="text-sm font-semibold tracking-tight" id={domId('rosterHeading')}>Players</h3>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px]" id={domId('presentPlayerCount')}>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 font-semibold text-[11px]" id={domId('presentPlayerCount')}>
               {players.filter((p) => !p.status || p.status === 'available').length} Present
             </span>
             {players.some((p) => p.status === 'absent' || p.status === 'injured') && (
               <>
-                <span className="px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-semibold text-[11px]" id={domId('absentPlayerCount')}>
+                <span className="px-2 py-0.5 rounded-full bg-destructive/10 text-destructive dark:text-red-400 font-semibold text-[11px]" id={domId('absentPlayerCount')}>
                   {players.filter((p) => p.status === 'absent' || p.status === 'injured').length} Absent
                 </span>
                 <button
@@ -172,8 +172,8 @@ export function RosterEditor({
                   className={cn(
                     "flex flex-wrap sm:flex-nowrap items-center justify-between p-3 gap-3 transition-colors hover:bg-muted/40",
                     isCaptain && "bg-amber-500/10 dark:bg-amber-400/10 border-l-2 border-l-amber-500 dark:border-l-amber-400",
-                    status === 'injured' && "opacity-75 bg-destructive/5",
-                    status === 'absent' && "opacity-50"
+                    status === 'injured' && "bg-destructive/5",
+                    status === 'absent' && "bg-muted/60"
                   )}
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-[200px]">
@@ -238,7 +238,9 @@ export function RosterEditor({
                           )}
                           <span className={cn(
                             "text-sm font-medium text-foreground truncate",
-                            isCaptain && "font-semibold text-amber-600 dark:text-amber-300"
+                            isCaptain && "font-semibold text-amber-800 dark:text-amber-300",
+                            // The name fades, not the row: its buttons still work
+                            (status === 'absent' || status === 'injured') && "font-normal text-muted-foreground dark:text-muted-foreground"
                           )}>
                             {player.name}
                           </span>
@@ -250,7 +252,7 @@ export function RosterEditor({
                             onClick={() => startRename(player)}
                             aria-label={`Rename ${player.name}`}
                             title="Rename player"
-                            className="player-rename shrink-0 p-1 rounded text-muted-foreground/70 hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="player-rename shrink-0 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -277,7 +279,7 @@ export function RosterEditor({
                       onClick={() => onUpdatePlayer(player.name, { noKeeper: !player.noKeeper })}
                       className={cn(
                         "no-keeper h-8 px-2 text-xs font-bold",
-                        player.noKeeper && "active bg-amber-600 hover:bg-amber-700 text-white"
+                        player.noKeeper && "active bg-amber-700 hover:bg-amber-800 text-white"
                       )}
                       title={player.noKeeper ? "Will NOT play goalkeeper" : "Can play goalkeeper"}
                     >
@@ -313,7 +315,7 @@ export function RosterEditor({
                       onClick={() => setRatingPlayer(player)}
                       className={cn(
                         "player-rating-btn h-8 px-2 text-xs flex items-center gap-1 font-semibold",
-                        hasRating ? "text-captain border-captain/50" : "text-muted-foreground"
+                        hasRating ? "text-amber-800 dark:text-captain border-captain/50" : "text-muted-foreground"
                       )}
                       title={hasRating ? `Rating: ${player.overallRating}/5 (click to edit)` : "Set player ratings"}
                     >

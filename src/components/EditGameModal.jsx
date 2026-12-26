@@ -272,7 +272,7 @@ export function EditGameModal({ isOpen, game, players = [], onClose, onSave, onO
                             <Star
                               className={
                                 isCaptain
-                                  ? 'h-4 w-4 fill-amber-400 text-amber-500'
+                                  ? 'h-4 w-4 fill-amber-400 text-amber-600 dark:text-amber-500'
                                   : 'h-4 w-4 text-muted-foreground'
                               }
                             />
@@ -287,7 +287,7 @@ export function EditGameModal({ isOpen, game, players = [], onClose, onSave, onO
                             data-action="player-status"
                             value={status}
                             onChange={(e) => setStatus(player.name, e.target.value)}
-                            className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                            className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
                           >
                             {STATUSES.map((s) => (
                               <option key={s.value} value={s.value}>
@@ -330,7 +330,7 @@ export function EditGameModal({ isOpen, game, players = [], onClose, onSave, onO
                                 onChange={(e) =>
                                   assign(quarter.quarter, position, e.target.value)
                                 }
-                                className="flex-1 h-7 min-w-0 rounded-md border bg-background px-1.5 text-xs"
+                                className="flex-1 h-7 min-w-0 rounded-md border border-input bg-background px-1.5 text-xs"
                               >
                                 <option value="">—</option>
                                 {available.map((player) => (
@@ -353,7 +353,7 @@ export function EditGameModal({ isOpen, game, players = [], onClose, onSave, onO
 
                 {warnings.length > 0 && (
                   <section className="space-y-1.5" id="editGameWarnings">
-                    <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                    <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
                       <TriangleAlert className="h-3.5 w-3.5" />
                       Rotation notes
                     </h3>

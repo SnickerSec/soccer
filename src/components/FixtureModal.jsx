@@ -32,8 +32,8 @@ const JERSEY_COLOR_PRESETS = [
   { name: 'Red', class: 'bg-red-600 text-white' },
   { name: 'Navy', class: 'bg-sky-950 text-white' },
   { name: 'Gold/Yellow', class: 'bg-amber-400 text-slate-950' },
-  { name: 'Green', class: 'bg-emerald-600 text-white' },
-  { name: 'Orange', class: 'bg-orange-500 text-white' },
+  { name: 'Green', class: 'bg-emerald-700 text-white' },
+  { name: 'Orange', class: 'bg-orange-500 text-slate-950' },
 ];
 
 export function FixtureModal({
@@ -253,7 +253,7 @@ export function FixtureModal({
                   type="button"
                   onClick={() => setJerseyColor(preset.name)}
                   className={`text-[11px] px-2 py-0.5 rounded-full font-medium transition-all ${preset.class} ${
-                    jerseyColor === preset.name ? 'ring-2 ring-primary ring-offset-1 scale-105' : 'opacity-80 hover:opacity-100'
+                    jerseyColor === preset.name ? 'ring-2 ring-primary ring-offset-1 scale-105' : 'hover:scale-105'
                   }`}
                 >
                   {preset.name}

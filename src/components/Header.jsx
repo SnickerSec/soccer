@@ -319,7 +319,7 @@ export function Header({
                     if (onSignOut) onSignOut();
                     setIsMenuOpen(false);
                   }}
-                  className="account-item w-full text-left p-2 flex items-center gap-2 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors cursor-pointer"
+                  className="account-item w-full text-left p-2 flex items-center gap-2 text-xs text-destructive dark:text-red-400 hover:bg-destructive/10 rounded transition-colors cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Sign out

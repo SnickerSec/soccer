@@ -95,7 +95,7 @@ export function RatingDialog({ isOpen, player, onClose, onSave }) {
                         <Star
                           className={cn(
                             "h-5 w-5",
-                            isFilled ? "fill-captain text-captain" : "text-muted-foreground/40"
+                            isFilled ? "fill-captain text-amber-600 dark:text-captain" : "text-muted-foreground"
                           )}
                         />
                       </button>

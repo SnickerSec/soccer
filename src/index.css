@@ -37,10 +37,10 @@
     --destructive-foreground: 210 40% 98%;
 
     --success: 142 71% 45%;
-    --success-foreground: 142 71% 95%;
+    --success-foreground: 142 80% 6%;
 
     --warning: 38 92% 50%;
-    --warning-foreground: 38 92% 95%;
+    --warning-foreground: 38 92% 6%;
 
     --border: 217 33% 20%;
     --input: 217 33% 20%;
@@ -93,6 +93,11 @@
   [data-theme="light"] {
     color-scheme: light;
 
+    /* Read outdoors, in sun. Primary, destructive and muted-foreground are as
+       light as they can be and still measure 4.5:1 as text on their own 10%
+       tint or on --muted, which is how badges, avatars and the Delete buttons
+       use them. tests/e2e/phone-small-dialogs.spec.js measures it. */
+
     --background: 210 40% 98%;
     --foreground: 222 47% 11%;
 
@@ -102,29 +107,29 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 221 83% 53%;
+    --primary: 221 83% 48%;
     --primary-foreground: 210 40% 98%;
 
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
 
     --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 43%;
 
     --accent: 210 40% 94%;
     --accent-foreground: 222 47% 11%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 72% 44%;
     --destructive-foreground: 210 40% 98%;
 
     --success: 142 71% 35%;
-    --success-foreground: 142 80% 15%;
+    --success-foreground: 142 80% 6%;
 
     --warning: 32 95% 40%;
-    --warning-foreground: 32 90% 15%;
+    --warning-foreground: 32 90% 6%;
 
     --border: 214 32% 91%;
-    --input: 214 32% 91%;
+    --input: 215 16% 57%;
     --ring: 221 83% 53%;
 
     --captain: 43 96% 46%;

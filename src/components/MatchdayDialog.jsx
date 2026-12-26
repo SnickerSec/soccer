@@ -528,7 +528,7 @@ export function MatchdayDialog({
                   secondsRemaining === 0
                     ? 'text-destructive animate-pulse'
                     : secondsRemaining < 60
-                    ? 'text-amber-500'
+                    ? 'text-amber-700 dark:text-amber-500'
                     : 'text-foreground'
                 }`}
               >
@@ -652,7 +652,7 @@ export function MatchdayDialog({
                             : 'hover:bg-muted/40 border-transparent'
                         }`}
                       >
-                        <span className="font-semibold text-muted-foreground w-24 shrink-0 truncate">
+                        <span className={`font-semibold w-24 shrink-0 truncate ${isSelected ? 'text-foreground' : 'text-muted-foreground'}`}>
                           {pos}:
                         </span>
                         <div className="flex items-center gap-1 flex-1 truncate">

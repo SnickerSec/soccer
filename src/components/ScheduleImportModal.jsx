@@ -219,22 +219,22 @@ export function ScheduleImportModal({
                         {(fixture.snackParent || fixture.fruitParent || fixture.refereeDuty || fixture.fieldSetup) && (
                           <div className="flex flex-wrap items-center gap-2 pt-1">
                             {fixture.snackParent && (
-                              <span className="inline-flex items-center gap-1 text-[11px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded">
+                              <span className="inline-flex items-center gap-1 text-[11px] bg-amber-500/10 text-amber-800 dark:text-amber-400 px-1.5 py-0.5 rounded">
                                 <Cookie className="h-3 w-3" /> Snack: {fixture.snackParent}
                               </span>
                             )}
                             {fixture.fruitParent && (
-                              <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded">
+                              <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 px-1.5 py-0.5 rounded">
                                 <Apple className="h-3 w-3" /> Fruit: {fixture.fruitParent}
                               </span>
                             )}
                             {fixture.refereeDuty && (
-                              <span className="inline-flex items-center gap-1 text-[11px] bg-blue-500/10 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded">
+                              <span className="inline-flex items-center gap-1 text-[11px] bg-blue-500/10 text-blue-800 dark:text-blue-400 px-1.5 py-0.5 rounded">
                                 <Flag className="h-3 w-3" /> Ref: {fixture.refereeDuty}
                               </span>
                             )}
                             {fixture.fieldSetup && (
-                              <span className="inline-flex items-center gap-1 text-[11px] bg-purple-500/10 text-purple-600 dark:text-purple-400 px-1.5 py-0.5 rounded">
+                              <span className="inline-flex items-center gap-1 text-[11px] bg-purple-500/10 text-purple-800 dark:text-purple-400 px-1.5 py-0.5 rounded">
                                 <Wrench className="h-3 w-3" /> Setup: {fixture.fieldSetup}
                               </span>
                             )}

@@ -6,12 +6,17 @@ import { test, expect } from '@playwright/test';
  *
  * phone-dialogs.spec.js covers the roster and the live match. These are the
  * rest: nothing in them may be pushed past the edge, cut off where it cannot
- * be scrolled to, or laid over another control.
+ * be scrolled to, or laid over another control. And in both themes, everything
+ * in them has to be readable: light is the one a coach uses in the sun.
  */
 const LONG_TEAM = 'Honolulu Lightning Strikers Football Club 2016 G';
 const LONG_NAME = 'Maximiliano Fernandez-Garcia';
 const NAMES = [LONG_NAME, 'Brady Kim', 'Henry Lee', 'Olivia Nakamura', 'Kai', 'Noah Smith',
   'Ava Johnson', 'Liam Brown', 'Emma Davis', 'Lucas Wong', 'Mia Chen', 'Ethan Park', 'Sofia Reyes'];
+// One of each way a roster row can look
+const STATES = [
+  { isCaptain: true, overallRating: 3 }, { status: 'absent' }, { status: 'injured' }, { noKeeper: true, mustRest: true },
+];
 const TEAM = { id: 'team-1', name: LONG_TEAM, role: 'owner', ageDivision: '10U' };
 const GAME = {
   id: 'g1', name: 'vs Kapiolani Thunderbolts Academy Select (3-2)', date: '2026-09-05', notes: '',
@@ -29,11 +34,12 @@ const FIXTURE = {
   homeAway: 'home', location: 'Kapiolani Regional Park Field 4', status: 'upcoming',
 };
 
-async function open(page, url = '/') {
-  await page.addInitScript(() => {
+async function open(page, url = '/', theme = 'dark') {
+  await page.addInitScript((chosen) => {
+    localStorage.setItem('ayso_theme', chosen);
     localStorage.setItem('ayso_migration_status', 'completed');
     localStorage.setItem('ayso_custom_formations', localStorage.getItem('ayso_custom_formations') || '[]');
-  });
+  }, theme);
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const ok = (data, extra = {}) => route.fulfill({
@@ -55,7 +61,7 @@ async function open(page, url = '/') {
       ]);
     }
     if (path.endsWith('/players')) {
-      return ok(NAMES.map((name, i) => ({ id: `p${i}`, name, number: i + 1, status: 'available' })), { version: 1 });
+      return ok(NAMES.map((name, i) => ({ id: `p${i}`, name, number: i + 1, status: 'available', ...STATES[i] })), { version: 1 });
     }
     if (path.endsWith('/games')) return ok([GAME]);
     if (path.endsWith('/fixtures')) return ok([FIXTURE]);
@@ -108,7 +114,7 @@ const DIALOGS = {
   'player ratings': { root: '.rating-dialog', open: (page) => page.locator('#playerList .player-rating-btn').first().click() },
   'roster import': {
     open: (page) => upload(page, '#fileInput', 'r.csv',
-      `First Name,Last Name,Jersey,Position,Status\nMaximiliano,Fernandez-Garcia,10,Midfield,Active\nLuke,Shaw,23,Defense,Active`),
+      `First Name,Last Name,Jersey,Position,Status,Rating\nMaximiliano,Fernandez-Garcia,10,Midfield,Active,4\nLuke,Shaw,23,Defense,Active,3`),
   },
   'schedule import': {
     open: async (page) => {
@@ -130,10 +136,86 @@ const DIALOGS = {
   'edit game': {
     open: async (page) => { await page.click('#season-tab-btn'); await page.locator('[data-action="view-game"]').first().click(); },
   },
+  'season roster': {
+    open: async (page) => { await page.click('#season-tab-btn'); await page.getByRole('button', { name: /roster/i }).first().click(); },
+  },
+  'save game': {
+    open: async (page) => { await page.click('#generateLineup'); await page.locator('.action-buttons-inline [data-action="saveGame"]').click(); },
+  },
+  'live match': {
+    open: async (page) => {
+      await page.click('#generateLineup');
+      await page.getByRole('button', { name: /live match/i }).first().click();
+      await page.getByRole('dialog').locator('[role="button"]', { hasText: 'Striker:' }).click();
+      await page.getByText('Sub for:').waitFor();
+    },
+  },
   'load game': {
     open: (page) => page.getByRole('button', { name: 'Load Saved Game' }).click(),
   },
 };
+
+/**
+ * Text in `el` too faint to read against what is behind it, as sentences.
+ * WCAG AA: 4.5:1, or 3:1 for large text and for icons that are a button's only
+ * label. Disabled controls are exempt, as they are there.
+ */
+function faintText(el) {
+  const parse = (c) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return { r, g, b, a }; };
+  const over = (top, under) => {
+    const a = top.a + under.a * (1 - top.a);
+    const mix = (k) => (a ? (top[k] * top.a + under[k] * under.a * (1 - top.a)) / a : 0);
+    return { r: mix('r'), g: mix('g'), b: mix('b'), a };
+  };
+  const luminance = ({ r, g, b }) => [r, g, b]
+    .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (one, two) => {
+    const [hi, lo] = [luminance(one), luminance(two)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // What reaches the eye: a see-through element fades its text and its
+  // background together, onto whatever is behind it.
+  const seen = (node, colour) => {
+    let text = colour; let bare = { r: 0, g: 0, b: 0, a: 0 };
+    for (let n = node; n; n = n.parentElement) {
+      const style = getComputedStyle(n);
+      [text, bare] = [text, bare].map((c) => {
+        const all = over(c, parse(style.backgroundColor));
+        return { ...all, a: all.a * Number(style.opacity) };
+      });
+    }
+    return [text, bare].map((c) => over(c, { r: 255, g: 255, b: 255, a: 1 }));
+  };
+  const faults = [];
+  const check = (node, label, colour, large) => {
+    if (!node.checkVisibility() || node.closest('.sr-only, :disabled, [aria-disabled="true"], [data-disabled]')) return;
+    const got = ratio(...seen(node, parse(colour)));
+    if (got < (large ? 3 : 4.5)) faults.push(`${got.toFixed(2)}:1 ${label.trim().slice(0, 50)}`);
+  };
+  for (const node of el.querySelectorAll('*')) {
+    const style = getComputedStyle(node);
+    const size = parseFloat(style.fontSize);
+    const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
+    const words = [...node.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('').trim();
+    // An emoji is drawn in its own colours, whatever the text colour is
+    if (/[\p{L}\p{N}]/u.test(words) && !node.closest('svg, option')) check(node, words, style.color, large);
+    if (node.matches('input:not([type=checkbox], [type=radio], [type=file]), textarea')) {
+      if (node.value) check(node, node.value, style.color, large);
+      else if (node.placeholder) check(node, `placeholder ${node.placeholder}`, getComputedStyle(node, '::placeholder').color, large);
+    }
+    // In light, a field is the same white as the dialog: its outline is all there is to see
+    if (document.documentElement.dataset.theme === 'light'
+      && node.matches('input:not([type=checkbox], [type=radio], [type=file]), textarea, select, [role="combobox"]')) {
+      check(node.parentElement, `outline of ${node.getAttribute('aria-label') || node.id || node.tagName}`, style.borderTopColor, true);
+    }
+    if (node.matches('button') && !node.textContent.trim() && node.querySelector('svg')) {
+      const icon = node.querySelector('svg');
+      check(icon, `icon ${node.getAttribute('aria-label') || node.title}`, getComputedStyle(icon).color, true);
+    }
+  }
+  return [...new Set(faults)];
+}
 
 /** What is wrong with the layout of `el`, as sentences; empty when nothing is. */
 function layoutFaults(el) {
@@ -186,27 +268,45 @@ function layoutFaults(el) {
 
 test.use({ serviceWorkers: 'block' });
 
-for (const width of [390, 360]) {
-  test.describe(`${width}px wide`, () => {
-    test.use({ viewport: { width, height: width === 390 ? 844 : 740 } });
+for (const theme of ['light', 'dark']) {
+  for (const width of [390, 360]) {
+    test.describe(`${theme}, ${width}px wide`, () => {
+      test.use({ viewport: { width, height: width === 390 ? 844 : 740 } });
 
-    for (const [what, dialog] of Object.entries(DIALOGS)) {
-      test(`${what} fits`, async ({ page }) => {
-        await open(page, dialog.url);
-        await dialog.open(page);
-        const root = page.locator(dialog.root || '[role="dialog"]').last();
-        await expect(root).toBeVisible();
-        // Dialogs scale up as they open
-        await root.evaluate((el) => Promise.all(el.getAnimations({ subtree: true })
-          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-        expect(await root.evaluate(layoutFaults)).toEqual([]);
-      });
-    }
-  });
+      for (const [what, dialog] of Object.entries(DIALOGS)) {
+        test(`${what} fits and can be read`, async ({ page }) => {
+          await open(page, dialog.url, theme);
+          await dialog.open(page);
+          const root = page.locator(dialog.root || '[role="dialog"]').last();
+          await expect(root).toBeVisible();
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          // Dialogs scale up as they open, and some fade in with their backdrop,
+          // which is outside them
+          await page.evaluate(() => Promise.all(document.getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+          expect.soft(await root.evaluate(layoutFaults)).toEqual([]);
+          expect(await root.evaluate(faintText)).toEqual([]);
+        });
+      }
+    });
+  }
 }
 
 test('an invitation names the team and who sent it', async ({ page }) => {
   await open(page, '/?invite=abc');
   await expect(page.locator('#inviteTeamName')).toHaveText(LONG_TEAM);
   await expect(page.locator('#inviteByName')).toHaveText(LONG_NAME);
+});
+
+test('the Players header keeps Create Team on screen when someone is absent', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page);
+  await expect(page.locator('#markAllAvailable')).toBeVisible();
+  // The card clips what does not fit, and this row was one unwrapping line
+  const spill = await page.locator('#rosterHeading').evaluate((h) => {
+    const edge = h.closest('.overflow-hidden').getBoundingClientRect().right;
+    return [...h.parentElement.querySelectorAll('button')]
+      .filter((b) => b.getBoundingClientRect().right > edge).map((b) => b.id || b.textContent);
+  });
+  expect(spill).toEqual([]);
 });

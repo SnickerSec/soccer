@@ -220,7 +220,7 @@ export function CustomFormationModal({
 
               {/* Keeper (Always selected) */}
               <div className="p-2 rounded-lg border bg-amber-500/10 border-amber-500/30 flex items-center justify-between text-xs">
-                <span className="font-semibold text-amber-600 dark:text-amber-300">
+                <span className="font-semibold text-amber-800 dark:text-amber-300">
                   🧤 Goalkeeper (Required)
                 </span>
                 <Badge variant="outline" className="text-[10px]">
