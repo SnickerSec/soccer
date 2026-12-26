@@ -631,6 +631,76 @@ export async function pushGameDelete(gameId) {
     }
 }
 
+/**
+ * Delete several saved games at once: the whole history, when it is cleared.
+ *
+ * Clearing the history emptied the screen and sent nothing, so the next pull
+ * brought every game back to a coach who had been told they were gone for good.
+ */
+export async function pushGamesDelete(gameIds) {
+    const gone = new Set(gameIds);
+    writeLocalGames(readLocalGames().filter(g => !gone.has(g.id)));
+    return pushDeletes('games', [...gone]);
+}
+
+/** Delete several matches at once: the old schedule, when one replaces it. */
+export async function pushFixturesDelete(fixtureIds) {
+    const gone = new Set(fixtureIds);
+    writeLocalFixtures(readLocalFixtures().filter(f => !gone.has(f.id)));
+    return pushDeletes('fixtures', [...gone]);
+}
+
+/**
+ * Queues a delete per record, then drains.
+ *
+ * Queued before anything is sent, even with a signal: an app closed or a
+ * connection lost halfway through a season still has the rest written down,
+ * and every pull is preceded by a drain, so none of them comes back.
+ *
+ * By id rather than "everything this team has": a game another coach saved a
+ * minute ago, which this device has never shown, is not one this coach chose
+ * to delete.
+ */
+async function pushDeletes(entityType, ids) {
+    if (!currentTeamId) {
+        return { success: false, error: 'No team selected' };
+    }
+
+    // One still waiting to be created only needs its creation dropped.
+    const onServer = ids.filter(id => !dropQueuedSave(entityType, id));
+    if (onServer.length === 0) {
+        return { success: true, queued: false };
+    }
+    onServer.forEach(id => queueChange(entityType, 'delete', { id }));
+
+    try {
+        if (!navigator.onLine || !await isAuthenticated()) {
+            return { success: true, queued: true };
+        }
+
+        updateStatus(SYNC_STATUS.SYNCING);
+        // A drain already running read the queue before these were in it.
+        if (drainInFlight) await drainInFlight;
+        await processQueue();
+    } catch (error) {
+        updateStatus(SYNC_STATUS.ERROR);
+        return { success: false, queued: true, error: error.message };
+    }
+
+    const sent = new Set(onServer);
+    const unsent = safeParseJSON(safeGetFromStorage('ayso_sync_queue'), []).some(item => (
+        item.entityType === entityType && item.action === 'delete' && sent.has(item.data?.id)
+    ));
+    if (unsent) {
+        updateStatus(SYNC_STATUS.ERROR);
+        return { success: false, queued: true, error: 'Some deletions are still waiting to be sent' };
+    }
+
+    lastSyncTime = new Date();
+    updateStatus(SYNC_STATUS.SYNCED);
+    return { success: true };
+}
+
 /** The match schedule as it stands on this device. */
 function readLocalFixtures() {
     return safeParseJSON(safeGetFromStorage('ayso_schedule_fixtures'), []);
@@ -741,11 +811,10 @@ export async function pushFixturesBulk(fixtures) {
         const result = await bulkImportFixtures(currentTeamId, fixtures);
 
         if (!result.success) {
-            if (!refusalIsFinal(result.status)) {
-                queueChange('fixtures', 'bulk_save', fixtures);
-            }
             updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            if (refusalIsFinal(result.status)) return result;
+            queueChange('fixtures', 'bulk_save', fixtures);
+            return { ...result, queued: true };
         }
 
         // Adopt server-assigned IDs for the fixtures in local storage
@@ -766,7 +835,7 @@ export async function pushFixturesBulk(fixtures) {
         // is kept: the device is the only place the schedule now exists.
         queueChange('fixtures', 'bulk_save', fixtures);
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -1029,14 +1098,18 @@ export function processQueue() {
 }
 
 async function drainQueue() {
-    const queue = safeParseJSON(safeGetFromStorage('ayso_sync_queue'), []);
-    if (queue.length === 0) {
+    const readQueue = () => safeParseJSON(safeGetFromStorage('ayso_sync_queue'), []);
+    if (readQueue().length === 0) {
         return { success: true, processed: 0 };
     }
 
     if (!navigator.onLine || !await isAuthenticated()) {
         return { success: false, processed: 0 };
     }
+
+    // Read after that wait, not before it: the write-back of ids below would
+    // otherwise drop whatever a push queued in the meantime.
+    const queue = readQueue();
 
     // Every queued action is scoped to a team. With none selected there is
     // nothing to push to, and draining now would discard the queue.
@@ -1101,7 +1174,8 @@ async function drainQueue() {
                 }
             } else if (item.entityType === 'games' && item.action === 'delete') {
                 const result = await deleteGame(item.data.id);
-                if (result.success || result.status === 404) {
+                // Gone already, or a viewer's, which will never be allowed.
+                if (result.success || result.status === 404 || refusalIsFinal(result.status)) {
                     processed++;
                 } else {
                     remaining.push(item);
@@ -1157,7 +1231,8 @@ async function drainQueue() {
                 }
             } else if (item.entityType === 'fixtures' && item.action === 'delete') {
                 const result = await deleteFixture(item.data.id);
-                if (result.success || result.status === 404) {
+                // Gone already, or a viewer's, which will never be allowed.
+                if (result.success || result.status === 404 || refusalIsFinal(result.status)) {
                     processed++;
                 } else {
                     remaining.push(item);

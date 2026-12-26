@@ -138,6 +138,8 @@ let processQueue;
 let pushGame;
 let pushGameUpdate;
 let pushGameDelete;
+let pushGamesDelete;
+let pushFixturesDelete;
 let pushFixture;
 let pushFixturesBulk;
 let pushFixtureUpdate;
@@ -237,6 +239,7 @@ beforeEach(async () => {
     globalThis.navigator = { onLine: true };
     ({
         initSync, sync, processQueue, pushGame, pushGameUpdate, pushGameDelete,
+        pushGamesDelete, pushFixturesDelete,
         pushFixture, pushFixturesBulk, pushFixtureUpdate, pushFixtureDelete, pushSettings,
         pushPlayers, setCurrentTeam
     } = await loadSync());
@@ -718,6 +721,91 @@ describe('pushGameDelete', () => {
         await pushGameDelete('cloud-1');
 
         expect(remainingQueue()[0]).toMatchObject({ action: 'delete', data: { id: 'cloud-1' } });
+    });
+});
+
+describe('deleting a whole list at once', () => {
+    beforeEach(async () => {
+        await signInWithTeam();
+        store['ayso_lineup_history'] = JSON.stringify([
+            { id: 'cloud-1', name: 'vs Rovers' },
+            { id: 'cloud-2', name: 'vs Tigers' },
+            { id: 'cloud-3', name: 'saved by someone else' }
+        ]);
+        store['ayso_schedule_fixtures'] = JSON.stringify([
+            { id: 'fix-1', opponent: 'Rovers' }, { id: 'fix-2', opponent: 'Tigers' }
+        ]);
+    });
+
+    test('every game named is deleted on the server, and no other', async () => {
+        const result = await pushGamesDelete(['cloud-1', 'cloud-2']);
+
+        expect(result).toEqual({ success: true });
+        expect(calls).toEqual(['push:deleteGame:cloud-1', 'push:deleteGame:cloud-2']);
+        expect(remainingQueue()).toEqual([]);
+        expect(JSON.parse(store['ayso_lineup_history']).map(g => g.id)).toEqual(['cloud-3']);
+    });
+
+    test('the schedule goes the same way', async () => {
+        expect(await pushFixturesDelete(['fix-1', 'fix-2'])).toEqual({ success: true });
+        expect(calls).toEqual(['push:deleteFixture:fix-1', 'push:deleteFixture:fix-2']);
+        expect(JSON.parse(store['ayso_schedule_fixtures'])).toEqual([]);
+    });
+
+    test('all of them are queued before the first is sent', async () => {
+        let queuedAtFirstSend = null;
+        gameDeleteResult = () => {
+            queuedAtFirstSend ??= remainingQueue().map(i => i.data.id);
+            return { success: true };
+        };
+        await pushGamesDelete(['cloud-1', 'cloud-2']);
+        expect(queuedAtFirstSend).toEqual(['cloud-1', 'cloud-2']);
+    });
+
+    test('one that fails stays queued while the rest go through', async () => {
+        gameDeleteResult = (id) => (
+            id === 'cloud-2' ? { success: false, status: 500 } : { success: true }
+        );
+        const result = await pushGamesDelete(['cloud-1', 'cloud-2']);
+
+        expect(result).toMatchObject({ success: false, queued: true });
+        expect(remainingQueue().map(i => i.data.id)).toEqual(['cloud-2']);
+    });
+
+    test('offline, they wait, and a creation never sent is simply dropped', async () => {
+        globalThis.navigator = { onLine: false };
+        queueEntries(queuedGame({ id: 'local-1', name: 'vs Hawks' }));
+
+        const result = await pushGamesDelete(['local-1', 'cloud-1']);
+
+        expect(result).toEqual({ success: true, queued: true });
+        expect(remainingQueue()).toHaveLength(1);
+        expect(remainingQueue()[0]).toMatchObject({ action: 'delete', data: { id: 'cloud-1' } });
+    });
+
+    test('they are sent even when a drain was already under way', async () => {
+        queueEntries(queuedGame({ id: 'local-9', name: 'vs Hawks' }));
+        const drain = processQueue();
+
+        const result = await pushGamesDelete(['cloud-1']);
+        await drain;
+
+        expect(result).toEqual({ success: true });
+        expect(calls).toContain('push:deleteGame:cloud-1');
+        expect(remainingQueue()).toEqual([]);
+    });
+
+    test('a delete a viewer may not make is not retried for good', async () => {
+        gameDeleteResult = () => ({ success: false, status: 403 });
+        await pushGamesDelete(['cloud-1']);
+        expect(remainingQueue()).toEqual([]);
+    });
+
+    test('a failed import says it is queued, and a refused one does not', async () => {
+        bulkFixturesResult = () => ({ success: false, status: 500 });
+        expect((await pushFixturesBulk([{ id: 'n', opponent: 'X' }])).queued).toBe(true);
+        bulkFixturesResult = () => ({ success: false, status: 400 });
+        expect((await pushFixturesBulk([{ id: 'n', opponent: 'X' }])).queued).toBeUndefined();
     });
 });
 

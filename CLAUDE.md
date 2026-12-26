@@ -503,6 +503,15 @@ elsewhere, and there is nothing left to edit or remove. `api-client.js`
 therefore puts the HTTP status on a failed response, so the queue can tell that
 apart from a 500 it must keep.
 
+Clearing the season history and replacing the schedule on import are deletes
+too, and neither sent one: the screen emptied and the next pull put every game,
+or the old schedule beside the new, straight back. `pushGamesDelete` and
+`pushFixturesDelete` queue one delete per record and then drain, so a season
+half deleted when the signal goes is finished later. They go by the ids on
+screen, never "everything the team has", since a game another coach has just
+saved was not among what this one agreed to delete. A replace uploads the new
+schedule before deleting the old, and keeps the old if the upload is refused.
+
 ### The match schedule
 
 The schedule is the most collaborative thing in the app — several coaches and a

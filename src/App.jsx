@@ -73,6 +73,8 @@ import {
   pushPlayers,
   pushGame,
   pushGameUpdate,
+  pushGamesDelete,
+  pushFixturesDelete,
   pushGameDelete,
   pushFixture,
   pushFixturesBulk,
@@ -1608,12 +1610,36 @@ export default function App() {
   };
 
   const handleClearSeasonHistory = () => {
+    const shared = Boolean(currentUser && currentTeam);
+    if (shared && currentTeam.role === 'viewer') {
+      toast.error('Only a coach or owner can clear the season history');
+      return;
+    }
+
     setConfirmDialog({
       title: 'Clear Season History?',
-      description: 'Are you sure you want to permanently clear all season game history?',
+      description: shared
+        ? `This permanently deletes every saved game for "${currentTeam.name}", for every coach on the team.`
+        : 'Are you sure you want to permanently clear all season game history?',
       confirmText: 'Clear History',
-      onConfirm: () => {
-        setGameHistory([]);
+      onConfirm: async () => {
+        // The games on screen when the coach confirmed, by id: one a pull
+        // brings in meanwhile was never part of what they agreed to delete.
+        const ids = gameHistory.map((g) => g.id);
+        const cleared = new Set(ids);
+        setGameHistory((prev) => prev.filter((g) => !cleared.has(g.id)));
+
+        if (shared) {
+          const result = await pushGamesDelete(ids);
+          if (result.queued) {
+            toast.info('Season history cleared here. The team copy will follow once the server can be reached.');
+            return;
+          }
+          if (!result.success) {
+            toast.error(`Season history cleared on this device only: ${result.error}`);
+            return;
+          }
+        }
         toast.info('Season history cleared');
       },
     });
@@ -1777,6 +1803,21 @@ export default function App() {
     if (currentUser && currentTeam && toSync.length > 0) {
       try {
         const res = await pushFixturesBulk(toSync);
+        if (mode === 'replace') {
+          // The new schedule goes up before the old one comes down, so a
+          // refused import costs the coach nothing. The old matches used to be
+          // left on the server, and the next pull showed both schedules.
+          if (!res.success && !res.queued) {
+            setFixtures(fixtures);
+            toast.error(`Schedule not replaced: ${res.error || 'the server refused it'}`);
+            return;
+          }
+          const oldIds = fixtures.map((f) => f.id);
+          const replaced = new Set(oldIds);
+          await pushFixturesDelete(oldIds);
+          // In case a pull landed between the two and put them back on screen
+          setFixtures((prev) => prev.filter((f) => !replaced.has(f.id)));
+        }
         if (res?.success && Array.isArray(res.data)) {
           const idMap = new Map();
           res.data.forEach((saved, index) => {
