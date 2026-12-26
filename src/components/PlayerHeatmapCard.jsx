@@ -120,10 +120,10 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
 
   // Color intensity helpers based on quarter counts
   const getZoneColor = (count, max) => {
-    if (count === 0) return 'bg-muted/15 border-border/40 text-muted-foreground/50';
-    if (count >= 5) return 'bg-amber-500/25 border-amber-500 text-amber-600 dark:text-amber-300 font-bold';
-    if (count >= 3) return 'bg-emerald-500/20 border-emerald-500 text-emerald-600 dark:text-emerald-300 font-semibold';
-    return 'bg-primary/15 border-primary/60 text-primary font-medium';
+    if (count === 0) return 'bg-muted/15 border-border/40 text-muted-foreground';
+    if (count >= 5) return 'bg-amber-500/25 border-amber-500 text-amber-900 dark:text-amber-300 font-bold';
+    if (count >= 3) return 'bg-emerald-500/20 border-emerald-500 text-emerald-900 dark:text-emerald-300 font-semibold';
+    return 'bg-primary/15 border-primary/60 text-blue-800 dark:text-blue-300 font-medium';
   };
 
   return (
@@ -138,7 +138,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
 
         {/* Player Selector Dropdown / Badges */}
         <ScrollArea className="max-w-full pb-1 sm:pb-0">
-          <div className="flex items-center gap-1.5 pb-1">
+          <div className="flex w-max items-center gap-1.5 pb-1">
             {playerNames.map((name) => (
               <Button
                 key={name}
@@ -171,7 +171,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
 
           <div className="p-3 rounded-lg border bg-muted/20 text-center">
             <span className="text-[11px] font-medium text-muted-foreground block">Captain Matches</span>
-            <span className="text-xl font-bold text-amber-500 flex items-center justify-center gap-1">
+            <span className="text-xl font-bold text-amber-700 dark:text-amber-500 flex items-center justify-center gap-1">
               ⭐ {pStat.captainGames || 0}
             </span>
           </div>
@@ -190,13 +190,13 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
         {/* Heatmap Pitch & Zone Distribution */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
           {/* Visual Soccer Pitch Heatmap (2 cols on desktop) */}
-          <div className="md:col-span-2 rounded-xl border border-emerald-900/30 bg-emerald-950/40 dark:bg-emerald-950/60 p-3 relative overflow-hidden">
+          <div className="md:col-span-2 rounded-xl border border-emerald-900/30 bg-emerald-600/10 dark:bg-emerald-950/60 p-3 relative overflow-hidden">
             {/* Pitch Markings Overlay */}
-            <div className="absolute inset-2 border-2 border-white/20 rounded-lg pointer-events-none flex flex-col justify-between">
+            <div className="absolute inset-2 border-2 border-emerald-900/20 dark:border-white/20 rounded-lg pointer-events-none flex flex-col justify-between">
               {/* Half-way line */}
-              <div className="w-full h-0.5 bg-white/20 my-auto" />
+              <div className="w-full h-0.5 bg-emerald-900/20 dark:bg-white/20 my-auto" />
               {/* Center Circle */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border-2 border-white/20 pointer-events-none" />
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border-2 border-emerald-900/20 dark:border-white/20 pointer-events-none" />
             </div>
 
             {/* Heatmap Zones (Top to Bottom: Forward/Attack -> [Midfield] -> Defense/Backs -> Keeper) */}
@@ -216,7 +216,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-black">{pStat.offenseQuarters || 0} {(pStat.offenseQuarters || 0) === 1 ? 'Qtr' : 'Qtrs'}</span>
-                  <span className="text-[10px] block opacity-80">({offPct}%)</span>
+                  <span className="text-[10px] block">({offPct}%)</span>
                 </div>
               </div>
 
@@ -234,7 +234,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
                   </div>
                   <div className="text-right">
                     <span className="text-sm font-black">{pStat.midfieldQuarters || 0} {(pStat.midfieldQuarters || 0) === 1 ? 'Qtr' : 'Qtrs'}</span>
-                    <span className="text-[10px] block opacity-80">({midPct}%)</span>
+                    <span className="text-[10px] block">({midPct}%)</span>
                   </div>
                 </div>
               )}
@@ -254,7 +254,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-black">{pStat.defenseQuarters || 0} {(pStat.defenseQuarters || 0) === 1 ? 'Qtr' : 'Qtrs'}</span>
-                  <span className="text-[10px] block opacity-80">({defPct}%)</span>
+                  <span className="text-[10px] block">({defPct}%)</span>
                 </div>
               </div>
 
@@ -271,7 +271,7 @@ export function PlayerHeatmapCard({ formation, players = [], stats = {}, gameHis
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-black">{pStat.keeperQuarters || 0} {(pStat.keeperQuarters || 0) === 1 ? 'Qtr' : 'Qtrs'}</span>
-                  <span className="text-[10px] block opacity-80">({gkPct}%)</span>
+                  <span className="text-[10px] block">({gkPct}%)</span>
                 </div>
               </div>
             </div>

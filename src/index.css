@@ -43,7 +43,7 @@
     --warning-foreground: 38 92% 6%;
 
     --border: 217 33% 20%;
-    --input: 217 33% 20%;
+    --input: 217 20% 46%;
     --ring: 217 91% 60%;
 
     --captain: 45 93% 58%;
@@ -222,6 +222,18 @@
     flex-basis: 100% !important;
     justify-content: flex-start !important;
   }
+}
+
+/*
+ * Toasts are always the light ones, whatever the theme. Sonner's own text
+ * colours measure 3.1:1 (warning) to 4.4:1 on their tints; these pass 4.5:1.
+ * `html` is there to outrank its stylesheet, which it adds to the page itself.
+ */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: hsl(140 100% 22%);
+  --info-text: hsl(210 92% 36%);
+  --warning-text: hsl(31 92% 30%);
+  --error-text: hsl(360 100% 38%);
 }
 
 /* Touch ergonomics.

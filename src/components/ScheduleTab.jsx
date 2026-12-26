@@ -214,7 +214,7 @@ export function ScheduleTab({
                   {nextMatch.fruitParent ? (
                     <span className="text-foreground">{nextMatch.fruitParent}</span>
                   ) : (
-                    <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <span className="text-amber-800 dark:text-amber-400 flex items-center gap-1">
                       <AlertCircle className="h-3 w-3" /> Unassigned
                     </span>
                   )}
@@ -229,7 +229,7 @@ export function ScheduleTab({
                   {nextMatch.snackParent ? (
                     <span className="text-foreground">{nextMatch.snackParent}</span>
                   ) : (
-                    <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <span className="text-amber-800 dark:text-amber-400 flex items-center gap-1">
                       <AlertCircle className="h-3 w-3" /> Unassigned
                     </span>
                   )}
@@ -313,7 +313,7 @@ export function ScheduleTab({
 
         <Card className="shadow-sm">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="p-3 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <div className="p-3 rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-400">
               <Cookie className="h-6 w-6" />
             </div>
             <div>
@@ -338,7 +338,7 @@ export function ScheduleTab({
 
         <Card className="shadow-sm">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="p-3 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <div className="p-3 rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-400">
               <Users className="h-6 w-6" />
             </div>
             <div>
@@ -472,7 +472,7 @@ export function ScheduleTab({
           </CardHeader>
           <CardContent className="p-4">
             <ScrollArea className="w-full overflow-x-auto" id="volunteerDutyTable">
-                <table className="w-full text-xs text-left min-w-[600px]">
+                <table className="w-max text-xs text-left min-w-full">
                   <thead className="bg-muted/50 text-muted-foreground uppercase text-[10px] tracking-wider border-b">
                     <tr>
                       <th className="sticky left-0 z-20 bg-card border-r p-2 whitespace-nowrap">Player / Family</th>
@@ -491,7 +491,7 @@ export function ScheduleTab({
                         <div className="flex items-center gap-1.5">
                           <span>{playerStat.name}</span>
                           {playerStat.totalDuties === 0 && (
-                            <Badge variant="secondary" className="text-[10px] py-0 px-1 font-normal bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                            <Badge variant="secondary" className="text-[10px] py-0 px-1 font-normal bg-amber-500/10 text-amber-800 dark:text-amber-400">
                               Needs Duty
                             </Badge>
                           )}
@@ -604,8 +604,8 @@ export function ScheduleTab({
                 key={fixture.id || `${fixture.gameDate}-${fixture.opponent}`}
                 className={cn(
                   'transition-all hover:border-primary/40 bg-card shadow-sm',
-                  isCompleted && 'opacity-85 bg-muted/20',
-                  isCanceled && 'opacity-60 bg-muted/40'
+                  isCompleted && 'bg-muted/20',
+                  isCanceled && 'bg-muted/20'
                 )}
               >
                 <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -619,7 +619,7 @@ export function ScheduleTab({
                       <span className="text-lg font-black leading-tight">
                         {fixture.gameDate ? fixture.gameDate.split('-')[2] : '—'}
                       </span>
-                      <span className="text-[10px] text-muted-foreground font-medium">
+                      <span className="text-[10px] text-foreground font-medium">
                         {fixture.gameTime ? formatTimeString(fixture.gameTime) : 'TBD'}
                       </span>
                     </div>
@@ -627,7 +627,7 @@ export function ScheduleTab({
                     {/* Match Info */}
                     <div className="space-y-1.5 flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base font-bold text-foreground">
+                        <span className={cn('text-base font-bold', isCanceled ? 'text-muted-foreground line-through' : 'text-foreground')}>
                           vs {fixture.opponent}
                         </span>
                         <Badge
@@ -635,8 +635,8 @@ export function ScheduleTab({
                           className={cn(
                             'text-[10px] font-semibold px-2 py-0',
                             fixture.homeAway === 'away'
-                              ? 'bg-sky-500/10 text-sky-600 border-sky-300 dark:text-sky-400'
-                              : 'bg-emerald-500/10 text-emerald-600 border-emerald-300 dark:text-emerald-400'
+                              ? 'bg-sky-500/10 text-sky-800 border-sky-300 dark:text-sky-400'
+                              : 'bg-emerald-500/10 text-emerald-800 border-emerald-300 dark:text-emerald-400'
                           )}
                         >
                           {fixture.homeAway === 'away' ? '✈️ Away' : '🏠 Home'}
@@ -672,27 +672,27 @@ export function ScheduleTab({
                       {/* Volunteer duty badges */}
                       <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
                         {fixture.fruitParent ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-700 dark:text-orange-300 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-800 dark:text-orange-300 font-medium">
                             <Apple className="h-3 w-3" /> Fruit: {fixture.fruitParent}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-400 font-medium">
                             <Apple className="h-3 w-3" /> Fruit: Unassigned
                           </span>
                         )}
 
                         {fixture.snackParent ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium">
                             <Cookie className="h-3 w-3" /> Snack: {fixture.snackParent}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-400 font-medium">
                             <Cookie className="h-3 w-3" /> Snack: Unassigned
                           </span>
                         )}
 
                         {fixture.refereeDuty && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-medium">
                             <Flag className="h-3 w-3" /> Ref: {fixture.refereeDuty}
                           </span>
                         )}

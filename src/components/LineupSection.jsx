@@ -646,7 +646,7 @@ export function LineupSection({
                               {isCaptain && (
                                 <span className="captain-star text-amber-500 dark:text-amber-400 shrink-0 text-xs">⭐</span>
                               )}
-                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-600 dark:text-amber-300")}>
+                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
                                 {playerName}
                               </span>
                             </td>
@@ -737,7 +737,7 @@ export function LineupSection({
                             data-position={sitPosKey}
                             data-player={sitName}
                           >
-                            <td className="position py-1.5 pr-2 font-semibold text-[11px] text-muted-foreground/80 w-24 truncate">
+                            <td className="position py-1.5 pr-2 font-semibold text-[11px] text-muted-foreground w-24 truncate">
                               {sIdx === 0 ? 'Resting:' : ''}
                             </td>
                             <td className="player-name py-1.5 flex items-center gap-1 truncate">
@@ -749,7 +749,7 @@ export function LineupSection({
                               {isCaptain && (
                                 <span className="captain-star text-amber-500 dark:text-amber-400 shrink-0 text-xs">⭐</span>
                               )}
-                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-600 dark:text-amber-300")}>
+                              <span className={cn("truncate font-medium text-foreground", isCaptain && "font-semibold text-amber-800 dark:text-amber-300")}>
                                 {sitName}
                               </span>
                             </td>

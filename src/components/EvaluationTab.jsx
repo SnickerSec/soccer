@@ -29,7 +29,7 @@ function SaveStatus({ status }) {
       data-tone={status.tone}
       className={cn(
         'sticky top-0 z-10 -mx-1 px-3 py-2 rounded-md border bg-card/95 backdrop-blur flex items-center gap-2 text-xs shadow-sm',
-        status.tone === 'saved' && 'text-success',
+        status.tone === 'saved' && 'text-emerald-800 dark:text-success',
         status.tone === 'error' && 'text-destructive',
         status.tone !== 'saved' && status.tone !== 'error' && 'text-muted-foreground'
       )}
@@ -364,7 +364,7 @@ export function EvaluationTab({
           </p>
         )}
         {overflowCount > 0 && (
-          <p className="text-xs text-warning" id="evaluationOverflowNote">
+          <p className="text-xs text-amber-800 dark:text-warning" id="evaluationOverflowNote">
             The form has room for {EVALUATION_FORM_SLOTS} players; the last {overflowCount} by last name will not fit.
           </p>
         )}

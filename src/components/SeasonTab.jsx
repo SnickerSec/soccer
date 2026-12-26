@@ -257,7 +257,7 @@ export function SeasonTab({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-foreground game-name">{game.name}</span>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-[10px] shrink-0 whitespace-nowrap">
                         {game.formation || '2-3-1'}
                       </Badge>
                     </div>
@@ -464,7 +464,7 @@ export function SeasonTab({
                         ) : (
                           <span className={cn(
                             (playerStat.captainGames || 0) > 0
-                              ? 'font-medium text-amber-500'
+                              ? 'font-medium text-amber-700 dark:text-amber-500'
                               : 'text-muted-foreground'
                           )}>
                             {playerStat.captainGames || 0}
@@ -474,7 +474,7 @@ export function SeasonTab({
                       <TableCell className="text-center text-xs font-semibold text-primary">
                         {playerStat.quartersPlayed || 0}
                       </TableCell>
-                      <TableCell className="text-center text-xs text-amber-500 font-medium">
+                      <TableCell className="text-center text-xs text-amber-700 dark:text-amber-500 font-medium">
                         {playerStat.keeperQuarters || 0}
                       </TableCell>
                       <TableCell className="text-center text-xs">{playerStat.defenseQuarters || 0}</TableCell>
