@@ -724,6 +724,53 @@ describe('pushGameDelete', () => {
     });
 });
 
+/**
+ * The app words its message from `queued`. Edits, deletes and settings left it
+ * off a failed write they had in fact queued, so a coach was told "saved
+ * locally only" about a change that was going to be sent.
+ */
+describe('a write that failed says whether it will be retried', () => {
+    const PUSHES = [
+        ['game edit', () => pushGameUpdate('cloud-1', { notes: 'x' }), (f) => { gameUpdateResult = f; }],
+        ['game delete', () => pushGameDelete('cloud-1'), (f) => { gameDeleteResult = f; }],
+        ['match edit', () => pushFixtureUpdate('fix-1', { gameTime: '9:00' }), (f) => { fixtureUpdateResult = f; }],
+        ['match delete', () => pushFixtureDelete('fix-1'), (f) => { fixtureDeleteResult = f; }],
+        ['settings', () => pushSettings({ ageDivision: '12U' }), (f) => { settingsResult = f; }]
+    ];
+    beforeEach(signInWithTeam);
+
+    test.each(PUSHES)('%s: a server error is queued and says so', async (_, push, respond) => {
+        respond(() => ({ success: false, status: 500, error: 'boom' }));
+        expect(await push()).toMatchObject({ success: false, queued: true });
+        expect(remainingQueue()).toHaveLength(1);
+    });
+
+    test.each(PUSHES)('%s: a dead connection is queued and says so', async (_, push, respond) => {
+        respond(() => { throw new Error('Failed to fetch'); });
+        expect(await push()).toMatchObject({ success: false, queued: true });
+        expect(remainingQueue()).toHaveLength(1);
+    });
+
+    test.each(PUSHES)('%s: a refusal for lack of permission is not queued', async (_, push, respond) => {
+        respond(() => ({ success: false, status: 403, error: 'Insufficient permissions' }));
+        const result = await push();
+        expect(result.success).toBe(false);
+        expect(result.queued).toBeUndefined();
+        expect(remainingQueue()).toEqual([]);
+    });
+
+    test.each(PUSHES.slice(0, 4))('%s: one already queued is dropped once refused', async (_, push, respond) => {
+        globalThis.navigator = { onLine: false };
+        await push();
+        expect(remainingQueue()).toHaveLength(1);
+
+        globalThis.navigator = { onLine: true };
+        respond(() => ({ success: false, status: 403 }));
+        await processQueue();
+        expect(remainingQueue()).toEqual([]);
+    });
+});
+
 describe('deleting a whole list at once', () => {
     beforeEach(async () => {
         await signInWithTeam();

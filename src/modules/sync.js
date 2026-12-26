@@ -568,11 +568,12 @@ export async function pushGameUpdate(gameId, updates) {
     try {
         const result = await updateGame(gameId, updates);
         if (!result.success) {
+            updateStatus(SYNC_STATUS.ERROR);
+            if (editIsFinal(result.status)) return result;
             // Queued rather than dropped: the edit is already on the device,
             // and the coach was told it was saved.
             queueChange('games', 'update', { id: gameId, updates });
-            updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            return { ...result, queued: true };
         }
 
         lastSyncTime = new Date();
@@ -581,7 +582,7 @@ export async function pushGameUpdate(gameId, updates) {
     } catch (error) {
         queueChange('games', 'update', { id: gameId, updates });
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -616,9 +617,10 @@ export async function pushGameDelete(gameId) {
     try {
         const result = await deleteGame(gameId);
         if (!result.success && result.status !== 404) {
-            queueChange('games', 'delete', { id: gameId });
             updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            if (refusalIsFinal(result.status)) return result;
+            queueChange('games', 'delete', { id: gameId });
+            return { ...result, queued: true };
         }
 
         lastSyncTime = new Date();
@@ -627,7 +629,7 @@ export async function pushGameDelete(gameId) {
     } catch (error) {
         queueChange('games', 'delete', { id: gameId });
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -768,6 +770,11 @@ function refusalIsFinal(status) {
     return status === 400 || status === 403;
 }
 
+/** The same for an edit, which has nothing left to change once the row is gone. */
+function editIsFinal(status) {
+    return status === 404 || refusalIsFinal(status);
+}
+
 /**
  * Bulk push fixtures to cloud, or queue them until there is a connection.
  *
@@ -873,11 +880,12 @@ export async function pushFixtureUpdate(fixtureId, updates) {
     try {
         const result = await updateFixture(fixtureId, updates);
         if (!result.success) {
+            updateStatus(SYNC_STATUS.ERROR);
+            if (editIsFinal(result.status)) return result;
             // Queued rather than dropped: the edit is already on the device,
             // and the coach was told it was saved.
             queueChange('fixtures', 'update', { id: fixtureId, updates });
-            updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            return { ...result, queued: true };
         }
 
         lastSyncTime = new Date();
@@ -886,7 +894,7 @@ export async function pushFixtureUpdate(fixtureId, updates) {
     } catch (error) {
         queueChange('fixtures', 'update', { id: fixtureId, updates });
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -921,9 +929,10 @@ export async function pushFixtureDelete(fixtureId) {
         // A 404 is another coach having deleted it first, which is the outcome
         // this was asking for.
         if (!result.success && result.status !== 404) {
-            queueChange('fixtures', 'delete', { id: fixtureId });
             updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            if (refusalIsFinal(result.status)) return result;
+            queueChange('fixtures', 'delete', { id: fixtureId });
+            return { ...result, queued: true };
         }
 
         lastSyncTime = new Date();
@@ -932,7 +941,7 @@ export async function pushFixtureDelete(fixtureId) {
     } catch (error) {
         queueChange('fixtures', 'delete', { id: fixtureId });
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -986,11 +995,10 @@ export async function pushSettings(settings) {
             // team that has since been deleted. Neither improves by being
             // retried, which is why the drain counts both as done — queueing
             // them here would only park an entry to drop at the next one.
-            if (result.status !== 403 && result.status !== 404) {
-                queueSettings(currentTeamId, next);
-            }
             updateStatus(SYNC_STATUS.ERROR);
-            return result;
+            if (result.status === 403 || result.status === 404) return result;
+            queueSettings(currentTeamId, next);
+            return { ...result, queued: true };
         }
 
         lastSyncTime = new Date();
@@ -1002,7 +1010,7 @@ export async function pushSettings(settings) {
         // place it now exists.
         queueSettings(currentTeamId, next);
         updateStatus(SYNC_STATUS.ERROR);
-        return { success: false, error: error.message };
+        return { success: false, queued: true, error: error.message };
     }
 }
 
@@ -1167,7 +1175,7 @@ async function drainQueue() {
                 // A 404 means the game has since been deleted, by this coach on
                 // another device or by another coach. There is nothing left to
                 // edit, so the entry is done rather than retried forever.
-                if (result.success || result.status === 404) {
+                if (result.success || editIsFinal(result.status)) {
                     processed++;
                 } else {
                     remaining.push(item);
@@ -1224,7 +1232,7 @@ async function drainQueue() {
                 // A 404 means the match has since been deleted, by this coach
                 // on another device or by another coach. There is nothing left
                 // to edit, so the entry is done rather than retried forever.
-                if (result.success || result.status === 404) {
+                if (result.success || editIsFinal(result.status)) {
                     processed++;
                 } else {
                     remaining.push(item);

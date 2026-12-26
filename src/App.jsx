@@ -86,6 +86,7 @@ import {
   setCurrentTeam,
   SYNC_STATUS,
 } from '@/modules/sync';
+import { syncMessage } from '@/modules/sync-message';
 import {
   getTeams,
   getInviteTokenFromUrl,
@@ -110,6 +111,14 @@ import { toast } from 'sonner';
 
 /** Who the generator is handed: the players who are here. */
 const isAvailable = (p) => !p.status || p.status === 'available';
+
+/** Says what became of a change that did not reach the team, if anything did. */
+function reportSync(what, result) {
+  const message = syncMessage(what, result);
+  // One id for the queued notice: five taps with a bad signal are one notice.
+  if (message?.level === 'info') toast.info(message.text, { id: 'sync-queued' });
+  else if (message) toast.error(message.text);
+}
 
 /**
  * The schedule as localStorage has it.
@@ -476,9 +485,7 @@ export default function App() {
         && !sameSettings(previous, next)) {
       pushSettings(next)
         .then((result) => {
-          if (result && !result.success && !result.queued && result.error !== 'No team selected') {
-            toast.error(`Team settings saved locally only: ${result.error || 'the server refused them'}`);
-          }
+          reportSync('Team settings', result);
         })
         .catch(() => {
           toast.error('Failed to sync team settings to cloud');
@@ -898,7 +905,7 @@ export default function App() {
       if (next !== prev && currentUser && currentTeam) {
         next.forEach((f, idx) => {
           if (f !== prev[idx] && f.id) {
-            pushFixtureUpdate(f.id, f).catch(() => {
+            pushFixtureUpdate(f.id, f).then((res) => reportSync('Match update', res)).catch(() => {
               toast.error('Failed to sync match update to cloud');
             });
           }
@@ -1447,9 +1454,7 @@ export default function App() {
       if (currentUser && currentTeam) {
         pushFixtureUpdate(fixtureId, { status: 'completed' })
           .then((res) => {
-            if (res && !res.success && !res.queued && res.error !== 'No team selected') {
-              toast.error(`Match status saved locally only: ${res.error || 'the server refused it'}`);
-            }
+            reportSync('Match status', res);
           })
           .catch(() => {
             toast.error('Failed to sync match status to cloud');
@@ -1464,13 +1469,7 @@ export default function App() {
       // local one straight back, so the swap has to happen here too.
       pushGame(gameEntry)
         .then((result) => {
-          // Queued is fine — it goes out on the next drain. A refusal that
-          // will never succeed is not queued, and the next pull will take the
-          // game off this device, so the coach has to hear it now.
-          if (result && !result.success && !result.queued && result.error !== 'No team selected') {
-            toast.error(`"${name}" is saved on this device only: ${result.error || 'the server refused it'}`);
-            return;
-          }
+          reportSync(`"${name}"`, result);
           const saved = result?.success && result.data;
           if (!saved || result.data.id === gameEntry.id) return;
           setGameHistory((prev) =>
@@ -1508,9 +1507,7 @@ export default function App() {
           // queues the delete when there is no signal to send it over.
           try {
             const result = await pushGameDelete(gameId);
-            if (result && !result.success && !result.queued && result.error !== 'No team selected') {
-              toast.error(`Game deleted locally only: ${result.error || 'the server refused it'}`);
-            }
+            reportSync('Game deletion', result);
           } catch (e) {
             toast.error('Failed to sync game deletion to cloud');
           }
@@ -1561,9 +1558,7 @@ export default function App() {
     if (currentUser && currentTeam) {
       pushGameUpdate(gameId, updates)
         .then((result) => {
-          if (result && !result.success && !result.queued && result.error !== 'No team selected') {
-            toast.error(`Game updated locally only: ${result.error || 'the server refused it'}`);
-          }
+          reportSync('Game update', result);
         })
         .catch(() => {
           toast.error('Failed to sync game update to cloud');
@@ -1585,9 +1580,7 @@ export default function App() {
     if (currentUser && currentTeam) {
       pushGameUpdate(gameId, { notes })
         .then((result) => {
-          if (result && !result.success && !result.queued && result.error !== 'No team selected') {
-            toast.error(`Notes saved locally only: ${result.error || 'the server refused them'}`);
-          }
+          reportSync('Game notes', result);
         })
         .catch(() => {
           toast.error('Failed to sync notes to cloud');
@@ -1668,9 +1661,7 @@ export default function App() {
         // put the old kick-off time back.
         pushFixtureUpdate(fixtureData.id, fixtureData)
           .then((res) => {
-            if (res && !res.success && !res.queued && res.error !== 'No team selected') {
-              toast.error(`Match update saved locally only: ${res.error || 'the server refused it'}`);
-            }
+            reportSync('Match update', res);
           })
           .catch(() => {
             toast.error('Failed to sync match update to cloud');
@@ -1693,8 +1684,8 @@ export default function App() {
             setFixtures((prev) =>
               prev.map((f) => (f.id === newFixture.id ? res.data : f))
             );
-          } else if (!res.success && !res.queued) {
-            toast.error(res.error || 'Failed to sync match to cloud');
+          } else {
+            reportSync('New match', res);
           }
         } catch (e) {
           console.error('Failed to save cloud fixture:', e);
@@ -1716,9 +1707,7 @@ export default function App() {
           // instead if the match has not reached the server yet.
           pushFixtureDelete(fixture.id)
             .then((res) => {
-              if (res && !res.success && !res.queued && res.error !== 'No team selected') {
-                toast.error(`Match deleted locally only: ${res.error || 'the server refused it'}`);
-              }
+              reportSync('Match deletion', res);
             })
             .catch(() => {
               toast.error('Failed to sync match deletion to cloud');
@@ -1831,8 +1820,8 @@ export default function App() {
               prev.map((f) => (idMap.has(f.id) ? { ...f, id: idMap.get(f.id) } : f))
             );
           }
-        } else if (!res?.success && !res?.queued) {
-          toast.error(res?.error || 'Some imported matches could not be synced to cloud');
+        } else {
+          reportSync('Imported matches', res);
         }
       } catch (e) {
         console.error('Failed to sync imported fixtures:', e);

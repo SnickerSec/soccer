@@ -26,10 +26,33 @@ async function ensureCsrfToken() {
     }
 }
 
+/** The body server.js answers a missing or stale CSRF token with. */
+const CSRF_REJECTION = 'Invalid or missing CSRF token';
+
 /**
- * Make an authenticated API request
+ * Make an authenticated API request.
+ *
+ * A CSRF rejection is a 403, and so is a viewer's write, but only the second
+ * is about the write: the first means the token request died on a bad signal,
+ * or the session has moved on since. The sync queue drops what is refused with
+ * a 403, so a token failure must not look like one — that threw away a game
+ * saved at the field. It is retried once with a new token, and if that fails
+ * too it is reported as status 0, which the queue keeps.
  */
 async function request(method, url, body = null) {
+    const result = await send(method, url, body);
+    if (!isCsrfRejection(result)) return result;
+
+    csrfToken = null;
+    const retried = await send(method, url, body);
+    return isCsrfRejection(retried) ? { ...retried, success: false, status: 0 } : retried;
+}
+
+function isCsrfRejection(result) {
+    return result?.status === 403 && result.error === CSRF_REJECTION;
+}
+
+async function send(method, url, body) {
     if (STATE_CHANGING_METHODS.includes(method)) {
         await ensureCsrfToken();
     }

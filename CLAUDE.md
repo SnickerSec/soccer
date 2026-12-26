@@ -512,6 +512,12 @@ screen, never "everything the team has", since a game another coach has just
 saved was not among what this one agreed to delete. A replace uploads the new
 schedule before deleting the old, and keeps the old if the upload is refused.
 
+A push that failed says `queued: true` when it will be retried, and leaves it
+off when the server's refusal is final. `syncMessage` in
+`src/modules/sync-message.js` is the one place that turns that into words;
+handlers call `reportSync` in App rather than wording their own, because each
+of them used to say "saved locally only" about a change that was on its way.
+
 ### The match schedule
 
 The schedule is the most collaborative thing in the app — several coaches and a
