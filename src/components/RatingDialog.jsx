@@ -39,10 +39,10 @@ export function RatingDialog({ isOpen, player, onClose, onSave }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4">
       <dialog
         open
-        className="rating-dialog relative z-50 grid w-full max-w-md gap-4 border bg-card p-6 shadow-xl rounded-lg text-foreground m-0"
+        className="rating-dialog relative z-50 grid w-full grid-cols-1 max-w-md gap-4 border bg-card p-4 sm:p-6 shadow-xl rounded-lg text-foreground m-0"
         aria-labelledby="rating-dialog-title"
       >
         <div className="flex items-center justify-between border-b pb-3">
@@ -71,7 +71,7 @@ export function RatingDialog({ isOpen, player, onClose, onSave }) {
               >
                 <span className="text-sm font-medium">{category.label}</span>
                 <div
-                  className="rating-stars flex items-center gap-1"
+                  className="rating-stars flex items-center sm:gap-1"
                   data-category={category.key}
                   role="group"
                   aria-label={`${category.label} rating for ${player.name}`}

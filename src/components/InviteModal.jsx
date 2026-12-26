@@ -42,7 +42,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
     try {
       const res = await acceptInvite(token);
       if (res.success) {
-        toast.success(`Joined ${inviteData?.team?.name || 'team'} successfully!`);
+        toast.success(`Joined ${inviteData?.teamName || 'team'} successfully!`);
         onInviteAccepted(res.data?.teamId);
         onClose();
       } else {
@@ -75,7 +75,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
             <div className="p-3 rounded-lg border bg-muted/40 text-xs space-y-1.5" id="inviteDetails">
               <p>
                 <strong className="text-foreground">Team:</strong>{' '}
-                <span id="inviteTeamName">{inviteData.team?.name || 'Soccer Team'}</span>
+                <span id="inviteTeamName">{inviteData.teamName || 'Soccer Team'}</span>
               </p>
               <p>
                 <strong className="text-foreground">Role:</strong>{' '}
@@ -84,7 +84,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
               {inviteData.invitedBy && (
                 <p>
                   <strong className="text-foreground">Invited by:</strong>{' '}
-                  <span id="inviteByName">{inviteData.invitedBy.displayName || inviteData.invitedBy.email}</span>
+                  <span id="inviteByName">{inviteData.invitedBy}</span>
                 </p>
               )}
             </div>

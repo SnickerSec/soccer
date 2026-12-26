@@ -70,7 +70,7 @@ export function RosterImportModal({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-xl max-h-[90vh] flex flex-col p-4 sm:p-6 bg-card text-foreground" id="rosterImportModal">
-        <DialogHeader className="pb-3 border-b flex flex-row items-center justify-between">
+        <DialogHeader className="pb-3 pr-12 border-b flex flex-row items-center justify-between">
           <div>
             <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
               <UploadCloud className="h-5 w-5 text-primary" />

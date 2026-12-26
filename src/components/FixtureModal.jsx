@@ -246,7 +246,7 @@ export function FixtureModal({
               </Label>
               <span className="text-[11px] text-muted-foreground">Quick select:</span>
             </div>
-            <div className="flex flex-wrap gap-1.5 mb-1.5">
+            <div className="flex flex-wrap gap-1.5 mb-1.5 px-1">
               {JERSEY_COLOR_PRESETS.map((preset) => (
                 <button
                   key={preset.name}

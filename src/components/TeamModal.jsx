@@ -280,7 +280,7 @@ export function TeamModal({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md" id="teamModal">
-        <DialogHeader>
+        <DialogHeader className="px-9 sm:pl-0">
           <DialogTitle className="text-base font-semibold" id="teamModalTitle">
             {view === 'list' && 'Manage Teams'}
             {view === 'edit' && (selectedTeam ? 'Edit Team' : 'Create New Team')}
