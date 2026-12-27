@@ -45,6 +45,10 @@ async function open(page, clipboard) {
 
 const generate = async (page) => {
   await page.click('#generateLineup');
+  await expect(page.locator('#lineupGrid')).toBeVisible();
+  // On a phone these buttons are folded away until asked for
+  const more = page.locator('[data-action="toggleActions"]');
+  if (await more.isVisible()) await more.click();
   await expect(page.locator('#copyLineup')).toBeVisible();
 };
 const COPIES = {
@@ -78,8 +82,15 @@ const COPIES = {
 
 test.use({ serviceWorkers: 'block' });
 
-for (const [what, copy] of Object.entries(COPIES)) {
-  test.describe(`copying ${what}`, () => {
+const SCREENS = {
+  'on a laptop': {},
+  'on a phone': { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+};
+
+for (const [where, screen] of Object.entries(SCREENS)) for (const [what, copy] of Object.entries(COPIES)) {
+  test.describe(`copying ${what} ${where}`, () => {
+    test.use(screen);
+
     test('says so once the browser has taken it, and not before', async ({ page }) => {
       await open(page, 'asked');
       await copy.ready(page);
