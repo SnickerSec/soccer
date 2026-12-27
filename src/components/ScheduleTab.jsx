@@ -39,6 +39,7 @@ import {
   toDateOnly,
 } from '@/modules/schedule';
 import { downloadTextFile } from '@/modules/export';
+import { copyText } from '@/modules/clipboard';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -84,14 +85,10 @@ export function ScheduleTab({
   // Next upcoming match spotlight
   const nextMatch = upcomingFixtures[0] || (sortedFixtures.length > 0 ? sortedFixtures[0] : null);
 
-  const handleShareMemo = (fixture) => {
+  const handleShareMemo = async (fixture) => {
     const memo = formatParentMemo(fixture, teamName);
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(memo);
-      toast.success('📋 Match reminder memo copied to clipboard!');
-    } else {
-      toast.info('Clipboard not available');
-    }
+    if (await copyText(memo)) toast.success('📋 Match reminder memo copied to clipboard!');
+    else toast.error('Could not copy the match reminder');
   };
 
   const handleDownloadSingleIcs = (fixture) => {

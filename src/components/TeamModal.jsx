@@ -50,6 +50,7 @@ import {
   generateInviteLink,
   removeMember,
 } from '@/modules/team-manager';
+import { copyText } from '@/modules/clipboard';
 import { toast } from 'sonner';
 
 export function TeamModal({
@@ -69,6 +70,7 @@ export function TeamModal({
   const [members, setMembers] = useState([]);
   const [inviteRole, setInviteRole] = useState('coach');
   const [inviteLink, setInviteLink] = useState('');
+  const inviteLinkRef = useRef(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState(null);
 
@@ -202,11 +204,16 @@ export function TeamModal({
     }
   };
 
-  const handleCopyInvite = () => {
-    if (inviteLink) {
-      navigator.clipboard.writeText(inviteLink);
+  const handleCopyInvite = async () => {
+    if (!inviteLink) return;
+    if (await copyText(inviteLink)) {
       toast.success('Invite link copied to clipboard!');
+      return;
     }
+    // The link is on screen, so leave it selected, ready to copy by hand
+    inviteLinkRef.current?.focus();
+    inviteLinkRef.current?.select();
+    toast.error('Could not copy the link. It is selected, so you can copy it yourself.');
   };
 
   const handleRemoveMember = (memberId) => {
@@ -509,6 +516,7 @@ export function TeamModal({
                 {inviteLink && (
                   <div className="flex items-center gap-2 pt-1">
                     <Input
+                      ref={inviteLinkRef}
                       type="text"
                       readOnly
                       value={inviteLink}

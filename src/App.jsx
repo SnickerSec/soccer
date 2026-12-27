@@ -19,7 +19,6 @@ import { CustomFormationModal } from '@/components/CustomFormationModal';
 import { RosterImportModal } from '@/components/RosterImportModal';
 import { ScheduleImportModal } from '@/components/ScheduleImportModal';
 import { InviteModal } from '@/components/InviteModal';
-import { ShareLineupDialog } from '@/components/ShareLineupDialog';
 import { Footer } from '@/components/Footer';
 import { PrintSheet } from '@/components/PrintSheet';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -106,6 +105,7 @@ import { normalizeSettings, sameSettings } from '@/modules/team-settings';
 import { generateMatchCardPdf } from '@/modules/match-card-pdf';
 import { extractPlayersFromFile } from '@/modules/roster-importer';
 import { extractFixturesFromFile } from '@/modules/schedule-importer';
+import { copyText } from '@/modules/clipboard';
 import { buildShareUrl, decodeShareData, sharePayload } from '@/modules/share-link';
 import { toast } from 'sonner';
 
@@ -242,7 +242,6 @@ export default function App() {
   const [editingGame, setEditingGame] = useState(null);
   const [notesModalGame, setNotesModalGame] = useState(null);
   const [inviteToken, setInviteToken] = useState(null);
-  const [shareUrl, setShareUrl] = useState(null);
   // A lineup opened from a share link. Held apart from the coach's own and
   // saved nowhere: it used to be loaded as this device's roster, captains and
   // formation, which replaced theirs.
@@ -1192,18 +1191,18 @@ export default function App() {
       isCaptain: captains.includes(p.name),
     }));
 
-  const handleCopyLineup = () => {
+  const handleCopyLineup = async () => {
     if (!lineup) return;
     const text = lineupClipboardText(
       lineup.quarters,
       exportPlayers(),
       lineup.formation || settings.formation
     );
-    navigator.clipboard.writeText(text);
-    toast.success('Lineup copied to clipboard!');
+    if (await copyText(text)) toast.success('Lineup copied to clipboard!');
+    else toast.error('Could not copy the lineup. Export it as Text instead.');
   };
 
-  const handleShareLineup = () => {
+  const handleShareLineup = async () => {
     if (!lineup) return;
     const shareData = sharePayload({
       quarters: lineup.quarters,
@@ -1214,11 +1213,8 @@ export default function App() {
       teamName: currentTeam?.name,
     });
     const url = buildShareUrl(shareData, window.location);
-    navigator.clipboard.writeText(url).then(() => {
-      toast.success('Share link copied to clipboard!');
-    }).catch(() => {
-      toast.error('Failed to copy share link to clipboard');
-    });
+    if (await copyText(url)) toast.success('Share link copied to clipboard!');
+    else toast.error('Failed to copy share link to clipboard');
   };
 
   const handleExportCSV = () => {
@@ -2132,12 +2128,6 @@ export default function App() {
           refreshTeams();
           if (teamId) handleSelectTeam(teamId);
         }}
-      />
-
-      <ShareLineupDialog
-        isOpen={Boolean(shareUrl)}
-        shareUrl={shareUrl}
-        onClose={() => setShareUrl(null)}
       />
 
       <AlertDialog
