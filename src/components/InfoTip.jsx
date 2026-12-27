@@ -7,32 +7,42 @@ import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/comp
  *
  * Radix tooltips open on hover and keyboard focus only — a tap on a phone
  * closes them rather than opening them, and a phone is where this app is used.
- * So the tooltip is controlled and a click toggles it. preventDefault keeps
- * Radix's own pointerdown and click handlers, which close it, from running; a
- * tap anywhere but the trigger dismisses it through the content's
- * outside-pointer handling.
+ * So the tooltip is controlled and a click toggles it. Radix's own pointerdown
+ * and click handlers, which close it, are kept from doing so; a tap anywhere
+ * but the trigger dismisses it through the content's outside-pointer handling.
  */
 export function InfoTip({ label, children, side = 'top' }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
+  const pressing = useRef(false);
+  const press = useRef(null); // { type, wasOpen } from pointerdown until its click
 
   return (
     <TooltipProvider delayDuration={200}>
-      <Tooltip open={open} onOpenChange={setOpen}>
+      <Tooltip open={open} onOpenChange={(next) => { if (!pressing.current) setOpen(next); }}>
         <TooltipTrigger
           asChild
+          // Radix's pointerdown, which runs straight after this one, closes an
+          // open tooltip, and the click would then open it straight back. So
+          // what it asks for is ignored. Not preventDefault, which would stop
+          // it too: WebKit then sends no click for a tap, and nothing opened.
+          onPointerDown={(e) => {
+            press.current = { type: e.pointerType, wasOpen: open };
+            pressing.current = true;
+            queueMicrotask(() => { pressing.current = false; });
+          }}
           // On the Trigger rather than the button: Radix only skips its own
           // handler for a prevented event it composed itself, and asChild's
-          // Slot runs a child's handler and Radix's both regardless. Its
-          // pointerdown closes an open tooltip, so without the first of these a
-          // tap on an open one closed it and the click opened it straight back.
-          onPointerDown={(e) => e.preventDefault()}
+          // Slot runs a child's handler and Radix's both regardless.
           onClick={(e) => {
             e.preventDefault();
             // A mouse has already opened it by hovering, so a click there
-            // must not be what closes it; moving away does that.
-            const isMouse = e.nativeEvent.pointerType === 'mouse';
-            setOpen((o) => (isMouse ? true : !o));
+            // must not be what closes it; moving away does that. Both answers
+            // come from the press: WebKit can call the click after a tap a
+            // mouse's, and the tap's own focus has opened it by now.
+            const { type, wasOpen } = press.current || { wasOpen: open };
+            press.current = null;
+            setOpen(type === 'mouse' || !wasOpen);
           }}
         >
           <button

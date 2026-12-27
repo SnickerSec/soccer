@@ -309,10 +309,10 @@ export function LineupSection({
 
       )}
 
-      {/* Swap hint - keyed by generatedAt so it remounts cleanly on regeneration */}
+      {/* Swap hint. It must stay the same element while its text changes: a
+          status line replaced by a new one is often not read out. */}
       {!readOnly && (
       <p
-        key={`hint-${lineup.generatedAt || Date.now()}`}
         id="lineup-swap-hint"
         className="lineup-swap-hint text-xs text-muted-foreground italic px-1"
         role="status"

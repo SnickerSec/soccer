@@ -169,6 +169,18 @@ test.describe('Select-to-swap from the keyboard', () => {
         expect(await readQuarter(page)).toEqual(before);
     });
 
+    test('the hint is one status line whose words change, so it is read out', async ({ page }) => {
+        await generateLineup(page);
+        const hint = page.locator('#lineup-swap-hint');
+        await hint.evaluate((el) => el.setAttribute('data-same', '1'));
+
+        await page.locator('tr[data-quarter="1"][data-position="Keeper"]').focus();
+        await page.keyboard.press('Enter');
+
+        await expect(hint).toContainText('Keeper, quarter 1 selected');
+        await expect(hint).toHaveAttribute('data-same', '1');
+    });
+
     test('a selection does not survive a regenerate', async ({ page }) => {
         await generateLineup(page);
 
@@ -176,18 +188,12 @@ test.describe('Select-to-swap from the keyboard', () => {
         await page.locator(`tr[data-quarter="1"][data-position="${first}"]`).focus();
         await page.keyboard.press('Enter');
 
-        // Rows are rebuilt from scratch; the row held in the pending selection
-        // is now detached, and swapping against it would move nothing visible.
-        //
         // Waiting on .quarter-lineup being visible is not enough: the previous
-        // grid is still on screen while the worker runs, so the assertions
-        // below would sample the old lineup. Mark a node the rebuild replaces
-        // and wait for it to go.
-        await page.evaluate(() =>
-            document.getElementById('lineup-swap-hint')?.setAttribute('data-stale', '1'));
+        // grid is still on screen while the generator runs, so the assertions
+        // below would sample the old lineup. Wait for the names to change.
+        const before = await readQuarter(page);
         await page.click('#generateLineup');
-        await expect(page.locator('#lineup-swap-hint[data-stale]')).toHaveCount(0);
-        await expect(page.locator('.quarter-lineup').first()).toBeVisible();
+        await expect.poll(() => readQuarter(page)).not.toEqual(before);
 
         const after = await readQuarter(page);
         const second = Object.keys(after)[1];

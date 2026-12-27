@@ -9,6 +9,11 @@
  * label. Disabled controls are exempt, as they are there.
  */
 export function faintText(el) {
+  // WebKit can go on reporting the colours of the theme before this one, though
+  // it has painted the new one. A new style sheet makes it work them out again.
+  const fresh = document.createElement('style');
+  fresh.textContent = '* { --fresh: 1 }';
+  document.head.append(fresh);
   const parse = (c) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return { r, g, b, a }; };
   const over = (top, under) => {
     const a = top.a + under.a * (1 - top.a);
