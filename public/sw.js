@@ -1,5 +1,5 @@
 // Service Worker for Shinguard - Offline Support
-const CACHE_NAME = 'shinguard-v48';
+const CACHE_NAME = 'shinguard-v49';
 
 // App shell: fetched on install so a first-time visitor who later goes offline
 // still gets a working app. The application code itself is the Vite bundle,
@@ -119,6 +119,42 @@ self.addEventListener('fetch', (event) => {
                 });
 
             return cached || network;
+        })
+    );
+});
+
+// A reminder, a change to the schedule, or a chat message. The browser takes
+// permission away from a site that receives one and shows nothing, so something
+// is always shown, even if the payload cannot be read.
+self.addEventListener('push', (event) => {
+    let message = {};
+    try {
+        message = event.data ? event.data.json() : {};
+    } catch (e) {
+        console.warn('Service worker: unreadable push', e);
+    }
+    event.waitUntil(
+        self.registration.showNotification(message.title || 'Shinguard', {
+            body: message.body || 'There is news from your team.',
+            icon: '/assets/icons/icon-192.png',
+            tag: message.tag,
+            renotify: Boolean(message.tag),
+            data: { url: message.url || '/' }
+        })
+    );
+});
+
+// Brings up the app that is already open, rather than a second copy of it: a
+// coach running a match clock must not have the page navigated from under them.
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+            const open = windows.find((client) => new URL(client.url).pathname === '/');
+            if (!open) return self.clients.openWindow(url);
+            open.postMessage({ type: 'open-hub', url });
+            return open.focus();
         })
     );
 });

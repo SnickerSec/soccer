@@ -60,11 +60,13 @@ export function FixtureModal({
   useEffect(() => {
     if (fixture) {
       setGameDate(fixture.gameDate || '');
-      setGameTime(fixture.gameTime || '09:00');
+      // Empty stays empty: a kickoff nobody has set yet is not 9am, and saving
+      // one would now be announced to the families as a new time
+      setGameTime(fixture.gameTime || '');
       setOpponent(fixture.opponent || '');
       setHomeAway(fixture.homeAway || 'home');
       setLocation(fixture.location || '');
-      setJerseyColor(fixture.jerseyColor || 'Royal Blue');
+      setJerseyColor(fixture.jerseyColor || '');
       setSnackParent(fixture.snackParent || '');
       setFruitParent(fixture.fruitParent || '');
       setRefereeDuty(fixture.refereeDuty || '');
@@ -394,6 +396,9 @@ export function FixtureModal({
                   </button>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground">
+                Canceling a match, or moving its time or place, notifies the families on your team. Deleting one does not.
+              </p>
             </div>
           )}
             </div>

@@ -45,13 +45,15 @@
                 <p class="doc-lead">
                     This app works two ways, and they handle data differently. By default everything
                     stays on your device. If you choose to sign in, your roster is stored on our
-                    server so co-coaches can share it. This page explains both.
+                    server so co-coaches can share it, and families you invite can see the schedule and chat.
+                    This page explains both.
                 </p>
 
                 <div class="doc-callout doc-callout-info">
                     <strong>The short version:</strong> Don't sign in, and nothing about your team
                     leaves your device. Sign in, and your roster, saved games and Google account
-                    details are stored on our server and shared with coaches you invite.
+                    details are stored on our server and shared with coaches you invite. Families you
+                    invite see the schedule, the snack list and the team chat, never the roster.
                 </div>
             </section>
 
@@ -109,6 +111,21 @@
                             <td>Team names, age divisions, who is a member, their role, and pending invitations</td>
                         </tr>
                         <tr>
+                            <td>The schedule</td>
+                            <td>Games and practices, with their time, place and notes, and who signed up
+                                to bring what</td>
+                        </tr>
+                        <tr>
+                            <td>Team chat</td>
+                            <td>Messages, who sent them and when, and the last message each member has read.
+                                Removing a message erases its text from our database</td>
+                        </tr>
+                        <tr>
+                            <td>Notifications</td>
+                            <td>If you turn them on: an address your browser gives us for that device, and
+                                which kinds you want</td>
+                        </tr>
+                        <tr>
                             <td>Your session</td>
                             <td>A sign-in cookie, so you stay signed in between visits</td>
                         </tr>
@@ -122,7 +139,14 @@
                     <li><strong>Viewers</strong> you invite can only look — but they see what coaches
                         see, ratings and evaluation comments included. Invite as a viewer only someone
                         you would show those to.</li>
-                    <li>Invitation links expire — seven days by default, thirty at most.</li>
+                    <li><strong>Families</strong> who join by the family link see the schedule, the snack
+                        list and the team chat. They cannot see the roster, ratings, evaluation comments,
+                        lineups, saved games or anyone's email address.</li>
+                    <li><strong>Everyone on the team</strong> reads the whole chat, including what was said
+                        before they joined, with each sender's name, profile picture and family name.</li>
+                    <li>Invitation links expire — seven days by default, thirty at most. A coach's link
+                        works once. The family link works for anyone who has it until it expires or the
+                        team owner resets it.</li>
                     <li>Team members only ever reach teams they belong to; every request is checked
                         against your membership and role.</li>
                     <li>A <strong>share link</strong> carries the lineup and each player's name, jersey
@@ -134,6 +158,9 @@
                 <ul class="doc-list">
                     <li><strong>Google</strong> — only to sign you in. We receive your email, name and
                         profile picture URL; we never see your password.</li>
+                    <li><strong>Your browser's notification service</strong> (Apple, Google, Mozilla or
+                        Microsoft) — only if you turn notifications on. It delivers them encrypted and
+                        cannot read what they say.</li>
                     <li><strong>Our hosting provider</strong>, which runs the server and its database.</li>
                 </ul>
                 <p class="doc-note">
@@ -149,8 +176,8 @@
                     names. We keep that to a minimum: a name, a jersey number, playing preferences, and
                     — if you use them — your ratings of each player and the comment you write for their
                     evaluation form.
-                    There are no photos, no birthdates, no addresses, no contact details, and no way for
-                    players or families to log in or message anyone.
+                    There are no photos of players, no birthdates, no home addresses and no contact
+                    details for them, and no accounts for players. Team chat is for the adults on the team.
                 </p>
                 <ul class="doc-list">
                     <li><strong>Use first name and last initial</strong> where you can — enough to run a
@@ -160,6 +187,8 @@
                     <li><strong>Write evaluation comments as you would for the league form</strong> — about
                         play, not health, family or behaviour outside the game. They go to your
                         region on paper, and to everyone on your team in the app.</li>
+                    <li><strong>Be as careful in the chat</strong>. Everyone on the team can read it, so
+                        leave out medical details, phone numbers and other families' business.</li>
                     <li><strong>Remember that signing in stores those names on our server</strong>, not just
                         your device. If you would rather they didn't leave your device, don't sign in —
                         the app is fully functional without it.</li>
@@ -173,8 +202,10 @@
                 <ul class="doc-list">
                     <li><strong>On your device:</strong> use <strong>Clear All</strong> on the roster tab,
                         and <strong>Clear All History</strong> on the season tracker.</li>
-                    <li><strong>On the server:</strong> deleting a team removes its roster, its saved games
-                        and its membership records along with it.</li>
+                    <li><strong>On the server:</strong> deleting a team removes its roster, its saved games,
+                        its schedule, its chat and its membership records along with it. You can remove
+                        your own chat messages, and coaches can remove any. Messages stay after their
+                        author leaves the team unless they are removed.</li>
                     <li><strong>Exported files</strong> — text, CSV and PDF — are saved to your own device
                         and are yours to manage.</li>
                 </ul>

@@ -1,0 +1,204 @@
+// @ts-check
+import { test, expect } from '@playwright/test';
+
+/**
+ * The team hub on a phone, as a family and as a coach.
+ *
+ * The server is stood in for by a small one of our own, since the e2e server
+ * has no database. tests/integration/team-hub.test.js covers the real routes.
+ */
+
+const TEAM = 'team-1';
+const day = (offset) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const event = (fields) => ({
+    teamId: TEAM, eventType: 'game', gameTime: '09:00', endTime: '', opponent: 'Strikers', location: 'Field 2',
+    homeAway: 'home', jerseyColor: 'Blue', snackParent: '', fruitParent: '', snackUserId: null, fruitUserId: null,
+    refereeDuty: '', fieldSetup: '', status: 'upcoming', notes: '', ...fields
+});
+
+async function signIn(page, role, { path = '/', events = [], failSends = 0 } = {}) {
+    const state = { events, messages: [], sent: [], puts: [], bulk: [], unread: 0, failSends };
+    const user = { id: 'me', email: 'kim@example.com', displayName: 'Kim Lee' };
+    const ok = (data, more = {}) => ({ json: { success: true, data, ...more } });
+
+    await page.route('**/api/**', async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        const is = (method, pattern) => req.method() === method && pattern.test(url.pathname);
+        const body = () => req.postDataJSON();
+
+        if (is('GET', /csrf-token$/)) return route.fulfill({ json: { token: 't' } });
+        if (is('GET', /auth\/me$/)) return route.fulfill(ok(user));
+        if (is('GET', /\/api\/teams$/)) return route.fulfill(ok([{ id: TEAM, name: 'Tigers', ageDivision: '10U', role }]));
+        if (is('GET', /\/api\/settings$/)) return route.fulfill(ok({ default_team_id: TEAM, theme: 'dark' }));
+        if (is('GET', /\/stream$/)) return route.fulfill({ status: 204 });
+        if (is('GET', /\/hub$/)) {
+            return route.fulfill(ok({
+                unread: state.unread, timezone: 'UTC', remindersEnabled: true,
+                familyLabel: '', notifyChat: true, notifySchedule: true
+            }));
+        }
+        if (is('GET', /\/fixtures$/)) return route.fulfill(ok(state.events));
+        if (role === 'family' && is('GET', /\/(players|games|settings|members)$/)) {
+            return route.fulfill({ status: 403, json: { success: false, error: 'Insufficient permissions' } });
+        }
+        if (is('GET', /\/(players|games)$/)) return route.fulfill(ok([], { version: 1 }));
+        if (is('GET', /\/settings$/)) return route.fulfill(ok({}));
+        if (is('GET', /\/messages$/)) return route.fulfill(ok(state.messages, { hasMore: false }));
+        if (is('POST', /\/messages$/)) {
+            state.sent.push(body());
+            if (state.failSends-- > 0) return route.fulfill({ status: 500, json: { success: false, error: 'Internal server error' } });
+            const message = {
+                id: state.messages.length + 1, body: body().body, deleted: false, announcement: body().announcement,
+                createdAt: new Date().toISOString(), mine: true,
+                author: { id: 'me', name: 'Kim Lee', avatarUrl: null, familyLabel: null, isCoach: role !== 'family' }
+            };
+            state.messages.push(message);
+            return route.fulfill(ok(message));
+        }
+        if (is('POST', /\/signups\/snack$/)) {
+            const target = state.events.find((e) => url.pathname.includes(e.id));
+            if (target.snackParent) {
+                return route.fulfill({ status: 409, json: { success: false, error: `${target.snackParent} already has this one`, data: target } });
+            }
+            Object.assign(target, { snackParent: "Mia's Family", snackUserId: 'me' });
+            return route.fulfill(ok(target));
+        }
+        if (is('POST', /\/fixtures\/bulk$/)) {
+            state.bulk.push(...body().fixtures);
+            return route.fulfill(ok(body().fixtures.map((f, i) => event({ ...f, id: `saved-${i}` }))));
+        }
+        if (is('PUT', /\/api\/fixtures\//)) {
+            state.puts.push(body());
+            return route.fulfill(ok(state.events[0]));
+        }
+        if (is('POST', /\/family-link$/)) return route.fulfill(ok({ url: 'http://x/?invite=abc', expiresAt: new Date().toISOString() }));
+        return route.fulfill(ok(null));
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    return state;
+}
+
+const nav = (page, name) => page.getByRole('navigation', { name: 'Team' }).getByRole('button', { name });
+
+test.describe('as a family', () => {
+    test('there is the team and nothing of the coach\'s', async ({ page }) => {
+        await signIn(page, 'family', { events: [event({ id: 'g1', gameDate: day(2) }), event({ id: 'p1', gameDate: day(1), eventType: 'practice', opponent: 'Practice', endTime: '10:30' })] });
+        await expect(page.locator('.hub-event')).toHaveCount(2);
+        await expect(page.locator('.hub-event').first()).toContainText('9:00 AM – 10:30 AM');
+        await expect(page.locator('#roster-tab')).toHaveCount(0);
+        await expect(page.locator('.site-nav')).toBeHidden();
+        await expect(page.locator('h1')).toHaveCount(1);
+    });
+
+    test('signing up for snack asks for a name once and then says it is theirs', async ({ page }) => {
+        await signIn(page, 'family', { events: [event({ id: 'g1', gameDate: day(2) })] });
+        await page.getByRole('button', { name: 'Sign up for snack vs Strikers' }).click();
+        await page.locator('#familyNameInput').fill("Mia's Family");
+        await page.locator('#familyNameDialog').getByRole('button', { name: 'Sign up' }).click();
+        await expect(page.getByRole('button', { name: "Can't bring snack vs Strikers" })).toBeVisible();
+    });
+
+    test('being beaten to it says by whom', async ({ page }) => {
+        const state = await signIn(page, 'family', { events: [event({ id: 'g1', gameDate: day(2) })] });
+        await expect(page.locator('.hub-event')).toBeVisible();
+        state.events[0] = { ...state.events[0], snackParent: "Leo's Family", snackUserId: 'dad' };
+        await page.getByRole('button', { name: 'Sign up for snack vs Strikers' }).click();
+        await page.locator('#familyNameDialog').getByRole('button', { name: 'Sign up' }).click();
+        await expect(page.getByText("Leo's Family already has this one")).toBeVisible();
+        await expect(page.locator('.hub-event')).toContainText("Snack: Leo's Family");
+    });
+
+    test('a message that fails is kept, and the retry cannot post twice', async ({ page }) => {
+        const state = await signIn(page, 'family', { path: '/?hub=chat', failSends: 1 });
+        const box = page.locator('#chatInput');
+        await box.fill('Running late');
+        await page.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(page.getByRole('alert')).toContainText('Not sent');
+        await expect(box).toHaveValue('Running late');
+        await page.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(page.locator('.chat-message')).toHaveText(/Running late/);
+        expect(state.sent[1].clientId).toBe(state.sent[0].clientId);
+        await expect(page.getByRole('button', { name: 'Send as an announcement' })).toHaveCount(0);
+    });
+
+    test('the chat box and the bar stay on screen with a long chat, at 320px too', async ({ page }) => {
+        const state = await signIn(page, 'family', { path: '/?hub=chat' });
+        await expect(page.locator('#chatInput')).toBeVisible();
+        for (let i = 1; i <= 40; i++) {
+            state.messages.push({
+                id: i, body: `Message ${i} ${'long '.repeat(i % 9)}`, deleted: false, announcement: i % 10 === 0,
+                createdAt: new Date().toISOString(), mine: i % 2 === 0,
+                author: { id: i % 2 ? 'dad' : 'me', name: 'Dad', avatarUrl: null, familyLabel: null, isCoach: false }
+            });
+        }
+        await page.reload();
+        await page.setViewportSize({ width: 320, height: 640 });
+        await nav(page, 'Chat').click();
+        await expect(page.getByText('Message 40')).toBeInViewport();
+        await expect(page.locator('#chatInput')).toBeInViewport({ ratio: 1 });
+        await expect(nav(page, 'Chat')).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    });
+});
+
+test.describe('as a coach', () => {
+    test('a weekly practice goes up as one batch and stays out of the match list', async ({ page }) => {
+        const state = await signIn(page, 'coach');
+        await page.locator('#schedule-tab-btn').click();
+        await page.getByRole('button', { name: 'Add Practice' }).click();
+        await page.locator('#practice-gameDate').fill(day(1));
+        await page.locator('#practice-until').fill(day(16));
+        await expect(page.getByText('Adds 3 practices.')).toBeVisible();
+        await page.locator('#practiceModal').getByRole('button', { name: 'Add' }).click();
+        await expect(page.locator('#practiceList li')).toHaveCount(3);
+        await expect(page.getByText('No matches scheduled', { exact: true })).toBeVisible();
+        await expect.poll(() => state.bulk.map((f) => f.gameDate)).toEqual([day(1), day(8), day(15)]);
+        expect(new Set(state.bulk.map((f) => f.seriesId)).size).toBe(1);
+    });
+
+    test('editing a match sends what changed, not the snack somebody just took', async ({ page }) => {
+        const state = await signIn(page, 'coach', { events: [event({ id: 'g1', gameDate: day(2) })] });
+        await page.locator('#schedule-tab-btn').click();
+        await page.getByRole('button', { name: /^Edit match details/ }).click();
+        await page.locator('#location').fill('Field 9');
+        await page.getByRole('button', { name: 'Update Match' }).click();
+        await expect.poll(() => state.puts).toEqual([{ location: 'Field 9' }]);
+    });
+
+    test('unread chat shows on the tab', async ({ page }) => {
+        const state = await signIn(page, 'coach');
+        state.unread = 3;
+        await page.reload();
+        await expect(page.locator('#team-tab-btn .unread-badge')).toContainText('3');
+    });
+});
+
+test('an invitation opened signed out survives the trip to Google and back', async ({ page }) => {
+    let accepted = 0;
+    let signedIn = false;
+    await page.route('**/api/**', (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/csrf-token')) return route.fulfill({ json: { token: 't' } });
+        if (path.endsWith('/auth/me')) return route.fulfill({ json: { success: true, data: signedIn ? { id: 'me', displayName: 'Kim' } : null } });
+        if (path.endsWith('/accept')) { accepted++; return route.fulfill({ json: { success: true, data: { teamId: TEAM } } }); }
+        if (path.endsWith('/invites/abc')) return route.fulfill({ json: { success: true, data: { teamName: 'Tigers', role: 'family' } } });
+        if (path.endsWith('/teams')) return route.fulfill({ json: { success: true, data: accepted ? [{ id: TEAM, name: 'Tigers', role: 'family' }] : [] } });
+        return route.fulfill({ json: { success: true, data: null } });
+    });
+    await page.route('**/auth/google', (route) => {
+        signedIn = true;
+        return route.fulfill({ status: 302, headers: { location: '/' } });
+    });
+
+    await page.goto('/?invite=abc');
+    await page.getByRole('button', { name: 'Join with Google' }).click();
+    await expect(page.getByRole('navigation', { name: 'Team' })).toBeVisible();
+    expect(accepted).toBe(1);
+});

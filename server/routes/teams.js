@@ -250,7 +250,7 @@ router.delete('/api/teams/:teamId/members/:memberId', requireTeamAccess('owner')
  * for good. Any member can drop their own row; the last owner still cannot,
  * for the reason above.
  */
-router.delete('/api/teams/:teamId/membership', requireTeamAccess('viewer'), async (req, res) => {
+router.delete('/api/teams/:teamId/membership', requireTeamAccess('family'), async (req, res) => {
     const { teamId } = req.params;
 
     const client = await pool.connect();

@@ -5,6 +5,7 @@
 
 import { api, clearUserCache, getUser } from './api-client.js';
 import { clearTeamScopedData } from './storage.js';
+import { disablePush } from './push-client.js';
 
 // Auth state
 let currentUser = null;
@@ -25,6 +26,13 @@ export function signInWithGoogle() {
  * Sign out the current user
  */
 export async function signOut() {
+    // While there is still a session to ask with. Not waited on for long: a
+    // dead signal must not keep anyone signed in.
+    await Promise.race([
+        disablePush(),
+        new Promise(resolve => { setTimeout(resolve, 2000); })
+    ]);
+
     currentUser = null;
     clearUserCache();
     // The cached roster and season history belong to the account being signed

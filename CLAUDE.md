@@ -105,13 +105,19 @@ are copied into the build as-is.
 ├── server/             # Backend modules
 │   ├── db.js               # PostgreSQL connection pool
 │   ├── auth.js             # Passport/Google OAuth configuration
+│   ├── live.js             # Server-sent events: "something changed"
+│   ├── push.js             # Web push to a team's devices
+│   ├── reminders.js        # Reminders before events, and news of changes
+│   ├── event-time.js       # A date and wall-clock time as a moment
 │   └── routes/             # Express route modules
 │       ├── auth.js             # Auth endpoints (/auth/*, /api/auth/me)
 │       ├── teams.js            # Team CRUD (/api/teams/*)
 │       ├── players.js          # Player CRUD (/api/players/*)
 │       ├── games.js            # Game CRUD (/api/games/*)
 │       ├── settings.js         # User settings (/api/settings/*)
-│       └── invites.js          # Team invitations (/api/invites/*)
+│       ├── invites.js          # Team invitations (/api/invites/*)
+│       ├── fixtures.js         # Matches, practices and snack sign-ups
+│       └── hub.js              # Chat, notifications, the family link
 ├── index.html          # Vite entry point
 ├── src/                # React frontend
 │   ├── main.jsx        # Mounts App
@@ -202,10 +208,16 @@ Its licence sits beside it: SIL OFL 1.1 requires that.
 
 ### Team roles
 
-`team_members.role` is one of `viewer`, `coach`, `owner`, lowest to highest, and
-`roleSatisfies` treats an unrecognised value as below everything so an odd row
-denies rather than grants. Viewers read; coaches write players and games; owners
-rename, invite, remove members and delete the team.
+`team_members.role` is one of `family`, `viewer`, `coach`, `owner`, lowest to
+highest, and `roleSatisfies` treats an unrecognised value as below everything so
+an odd row denies rather than grants. Families get the team hub and nothing else;
+viewers read; coaches write players and games; owners rename, invite, remove
+members and delete the team.
+
+`family` sits below `viewer` because a viewer reads the ratings and evaluation
+comments, which are a coach's words about other people's children. A route opened
+to `family` must return nothing about an individual player, and no e-mail
+addresses, which is why the member list is not one of them.
 
 A team must always keep one owner. Nothing grants the role, so a team with none
 cannot be renamed, invited to, administered or even deleted — it would sit in
@@ -213,6 +225,65 @@ every member's list with the roster and season history inside. Both routes that
 could remove the last one refuse: `DELETE .../members/:memberId` and
 `DELETE .../membership`, the latter being how any member leaves a team on their
 own.
+
+### The team hub
+
+Chat, snack sign-up, and the games and practices families need: the Team tab for
+a coach, and the whole app for a family (`isFamily` in App renders none of the
+coach's panels). `src/components/hub/` is the screens, `useTeamHub` the state.
+
+The hub is not offline-first and does not use the sync engine. A chat or a
+sign-up only means something once the server has agreed to it, so a failure is
+shown, not queued. A message keeps its `clientId` across retries, and
+`UNIQUE (team_id, user_id, client_id)` is what stops one posting twice.
+
+`sync()` finds a family's team by the roster answering 403 while the schedule
+does not. It leaves local storage alone and does not report `pulled`, so a coach
+who is also a parent does not have one team's roster read as the other's.
+
+`server/live.js` streams only the name of what changed, `messages` or
+`schedule`. The app then asks through the ordinary routes, which check
+membership each time. It is held in memory, which is right for the one replica
+in `.railway/railway.ts`; a second would need LISTEN/NOTIFY.
+
+A sign-up is one UPDATE with "nobody has it yet" in its WHERE, so two families
+tapping together get one yes and one name. `snack_parent` stays the text every
+other screen reads and `snack_user_id` says whose it is; a coach writing a
+different name clears the second. A match edit therefore sends only
+`changedFields`: the whole form would put back the empty snack it opened with
+over a sign-up made since.
+
+Practices are rows in `fixtures` with `event_type = 'practice'`, which gives them
+the queue and the pull for nothing. App splits the list into `matches` and
+`practices`; anything about matches (volunteer stats, the import, the CSV) is
+given `matches`, and replacing a schedule by import leaves practices alone.
+
+The family link is one per team and reusable, unlike a coach invite, which the
+first person to open it spends. Opening it again as a member changes nothing, so
+a coach who taps it stays a coach.
+
+### Reminders and notifications
+
+`server/reminders.js` runs every minute in-process, like the housekeeping: one
+reminder a day ahead and one two hours ahead. They are windows, not moments, so
+one missed during a restart still goes. The insert into `event_reminders` is the
+claim that keeps it to one, and `starts_at` is in its key so a moved event is
+reminded about again.
+
+A fixture is a date and a wall-clock time with no zone, so `teams.timezone` is
+what makes it a moment. A coach's device fills it in when it is empty and never
+otherwise (`onlyIfUnset`), or a coach on holiday would move the team. Without one
+no reminders go out.
+
+Canceling an event or moving its time or place notifies the team from the
+fixture PUT. Deleting one tells nobody, since a delete is also how a schedule is
+replaced; the dialogs say so.
+
+The push keys are generated on first use and kept in `push_keys`, so there is no
+variable to set. Replacing them silently invalidates every subscription. A
+subscription is an address the server will POST to and comes from the client, so
+`isPushEndpoint` allows only the browsers' own push services. On an iPhone, push
+needs the app on the Home Screen, and `NotificationsCard` says so.
 
 ### Creating a team before there is an account
 

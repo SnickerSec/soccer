@@ -332,6 +332,69 @@ html [data-sonner-toaster][data-sonner-theme='light'] {
   }
 }
 
+/* The team hub.
+ *
+ * On a phone it is an app of its own shape: the screen is as tall as it is,
+ * its bar sits at the bottom under a thumb, and only what is between scrolls.
+ * dvh rather than vh, or the bar hides behind the browser's own toolbar.
+ */
+.hub-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+}
+.hub-chat {
+  height: min(70vh, 42rem);
+}
+@media screen and (max-width: 767px) {
+  /* Toasts come up over the bar, and in chat over the box being typed in */
+  html:has(.hub-nav) [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
+  }
+  html:has(.hub-chat) [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: calc(10.5rem + env(safe-area-inset-bottom)) !important;
+  }
+  .hub-main {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .hub-main #team-tab.active {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .hub-main .hub {
+    flex: 1;
+    width: 100%;
+  }
+  .hub-nav {
+    margin: 0 -1rem;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+  }
+  .app-shell:has(.hub-chat) {
+    height: 100dvh;
+    min-height: 0;
+  }
+  .hub-main:has(.hub-chat),
+  .hub-main:has(.hub-chat) #team-tab,
+  .hub-main:has(.hub-chat) .hub {
+    min-height: 0;
+  }
+  .hub-main:has(.hub-chat) {
+    padding-top: 0.75rem;
+  }
+  .hub-panel:has(.hub-chat) {
+    display: flex;
+  }
+  .hub-chat {
+    flex: 1;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+}
+
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

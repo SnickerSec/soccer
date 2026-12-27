@@ -197,6 +197,7 @@ function toIcsLocalTimestamp(date) {
 export function generateIcsEvent(fixture, teamName = 'AYSO Soccer', ageDivision = '10U') {
     if (!fixture || !fixture.gameDate) return '';
 
+    const isPractice = fixture.eventType === 'practice';
     const durationMinutes = ageDivision === '12U' ? 75 : ageDivision === '14U' || ageDivision === '16U' ? 90 : 60;
     const date = parseLocalDate(fixture.gameDate);
 
@@ -215,7 +216,13 @@ export function generateIcsEvent(fixture, teamName = 'AYSO Soccer', ageDivision 
     }
 
     const startDate = new Date(date);
-    const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
+    let endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
+    const end = /^(\d{1,2}):(\d{2})/.exec(fixture.endTime || '');
+    if (end) {
+        const stated = new Date(startDate);
+        stated.setHours(Number(end[1]), Number(end[2]), 0, 0);
+        if (stated > startDate) endDate = stated;
+    }
 
     const uid = `ayso-${fixture.id || Date.now()}-${startDate.getTime()}@rosterpro.app`;
     const dtStamp = toIcsTimestamp(new Date());
@@ -223,16 +230,19 @@ export function generateIcsEvent(fixture, teamName = 'AYSO Soccer', ageDivision 
     const dtEnd = toIcsLocalTimestamp(endDate);
 
     const homeAwayText = fixture.homeAway === 'away' ? 'Away' : 'Home';
-    const summary = `${teamName} vs ${fixture.opponent || 'Opponent'} (${homeAwayText})`;
+    const summary = isPractice
+        ? `${teamName} Practice`
+        : `${teamName} vs ${fixture.opponent || 'Opponent'} (${homeAwayText})`;
     const location = (fixture.location || '').replace(/,/g, '\\,');
 
     const descLines = [
-        `AYSO Match: ${teamName} vs ${fixture.opponent || 'Opponent'} (${homeAwayText})`,
+        isPractice ? summary : `AYSO Match: ${summary}`,
         fixture.jerseyColor ? `Jersey: ${fixture.jerseyColor}` : '',
         fixture.snackParent ? `Post-Game Snacks: ${fixture.snackParent}` : '',
         fixture.fruitParent ? `Halftime Fruit: ${fixture.fruitParent}` : '',
         fixture.refereeDuty ? `Referee Duty: ${fixture.refereeDuty}` : '',
-        fixture.notes ? `Coach Notes: ${fixture.notes}` : ''
+        // A line break in the notes would end the property and break the file
+        fixture.notes ? `Coach Notes: ${fixture.notes.replace(/\r?\n/g, '\\n')}` : ''
     ].filter(Boolean);
 
     const description = descLines.join('\\n');
@@ -249,7 +259,7 @@ export function generateIcsEvent(fixture, teamName = 'AYSO Soccer', ageDivision 
         'STATUS:CONFIRMED',
         'BEGIN:VALARM',
         'ACTION:DISPLAY',
-        'DESCRIPTION:Soccer Match Reminder',
+        `DESCRIPTION:Soccer ${isPractice ? 'Practice' : 'Match'} Reminder`,
         'TRIGGER:-PT2H',
         'END:VALARM',
         'END:VEVENT'

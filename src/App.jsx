@@ -20,6 +20,11 @@ import { RosterImportModal } from '@/components/RosterImportModal';
 import { ScheduleImportModal } from '@/components/ScheduleImportModal';
 import { InviteModal } from '@/components/InviteModal';
 import { Footer } from '@/components/Footer';
+import { PracticeModal } from '@/components/PracticeModal';
+import { TeamHub } from '@/components/hub/TeamHub';
+import { useTeamHub } from '@/hooks/useTeamHub';
+import { adoptSignups, changedFields, hubTarget, isPractice } from '@/modules/hub';
+import { refreshPush } from '@/modules/push-client';
 import { PrintSheet } from '@/components/PrintSheet';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
@@ -155,9 +160,27 @@ function readStoredSettings() {
  */
 const PENDING_CREATE_TEAM_KEY = 'shinguard_pending_create_team';
 
+/** The same for an invitation opened signed out: which one, for the way back. */
+const PENDING_INVITE_KEY = 'shinguard_pending_invite';
+
+/**
+ * Set while the open team is one this device follows as a family. The role is
+ * not known until the teams load, and without this every visit would show a
+ * parent the coach's lineup screen first.
+ */
+const FAMILY_VIEW_KEY = 'shinguard_family_view';
+
+const newId = () => ((typeof crypto !== 'undefined' && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : `fix-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 export default function App() {
   // Navigation
   const [activeTab, setActiveTab] = useState('roster');
+  const [hubView, setHubView] = useState('events');
+  // Where a tapped notification wants to go, until its team is open
+  const [pendingHub, setPendingHub] = useState(null);
+  const [authSettled, setAuthSettled] = useState(false);
 
   // Players & Captains
   const [players, setPlayers] = useState(() => {
@@ -236,12 +259,14 @@ export default function App() {
   const [isCustomFormationOpen, setIsCustomFormationOpen] = useState(false);
   const [isFixtureModalOpen, setIsFixtureModalOpen] = useState(false);
   const [editingFixture, setEditingFixture] = useState(null);
+  const [practiceModal, setPracticeModal] = useState({ isOpen: false, practice: null });
   const [matchdayFixture, setMatchdayFixture] = useState(null);
   const [rosterImportData, setRosterImportData] = useState(null);
   const [scheduleImportData, setScheduleImportData] = useState(null);
   const [editingGame, setEditingGame] = useState(null);
   const [notesModalGame, setNotesModalGame] = useState(null);
   const [inviteToken, setInviteToken] = useState(null);
+  const [autoAcceptInvite, setAutoAcceptInvite] = useState(false);
   // A lineup opened from a share link. Held apart from the coach's own and
   // saved nowhere: it used to be loaded as this device's roster, captains and
   // formation, which replaced theirs.
@@ -539,7 +564,46 @@ export default function App() {
     const token = getInviteTokenFromUrl();
     if (token) {
       setInviteToken(token);
+    } else {
+      try {
+        const pending = sessionStorage.getItem(PENDING_INVITE_KEY);
+        if (pending) {
+          sessionStorage.removeItem(PENDING_INVITE_KEY);
+          setInviteToken(pending);
+          setAutoAcceptInvite(true);
+        }
+      } catch {
+        // No session storage: the link in the chat still works, signed in now
+      }
     }
+
+    const target = hubTarget(window.location.href);
+    if (target) {
+      setPendingHub(target);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('hub');
+      url.searchParams.delete('team');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  }, []);
+
+  // The same destination, handed over by the service worker to an open app
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const handleMessage = (event) => {
+      if (event.data?.type === 'open-hub') setPendingHub(hubTarget(event.data.url));
+    };
+    navigator.serviceWorker.addEventListener('message', handleMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
+  }, []);
+
+  const handleInviteSignIn = useCallback((token) => {
+    try {
+      sessionStorage.setItem(PENDING_INVITE_KEY, token);
+    } catch {
+      // They can open the link again once signed in
+    }
+    signInWithGoogle();
   }, []);
 
   // Re-read when the team settles or changes and whenever the dialog closes,
@@ -580,10 +644,12 @@ export default function App() {
     try {
       const res = await getTeams();
       if (res.success && res.data) {
+        teamsRef.current = res.data;
         setTeams(res.data);
         const teamId = getCurrentTeamId();
         const active = res.data.find((t) => t.id === teamId) || res.data[0];
         setCurrentTeamState(active || null);
+        return active || null;
       } else if (!res.success) {
         console.error('Failed to load teams:', res.error);
         toast.error(res.error || 'Failed to load teams');
@@ -592,6 +658,7 @@ export default function App() {
       console.error('Failed to load teams:', e);
       toast.error('Failed to load teams');
     }
+    return null;
   }, []);
 
   // The coach's theme, which user_settings has held all along and nothing ever
@@ -649,15 +716,26 @@ export default function App() {
           // it mounted.
           setFixtures(readStoredFixtures());
           adoptSettings();
-          await refreshTeams();
+          const active = await refreshTeams();
+          // With no default team saved, or one since left or deleted, the
+          // screen falls back to the first team while the sync engine still
+          // has none, or the old one — and then nothing done here was sent.
+          if (active && active.id !== getCurrentTeamId()) {
+            await setCurrentTeam(active.id);
+            setFixtures(readStoredFixtures());
+            adoptSettings();
+          }
           // refreshTeams is what settles which team is open, so the roster the
           // pull left in storage is taken up after it rather than before.
           adoptRoster();
           await adoptRemoteTheme();
+          refreshPush();
         }
       } catch (err) {
         console.error('Auth/Sync init error:', err);
         toast.error('Could not initialize cloud sync. Working in offline mode.');
+      } finally {
+        setAuthSettled(true);
       }
     };
     setupAuth();
@@ -806,7 +884,8 @@ export default function App() {
 
   // Team Selection
   const handleSelectTeam = async (teamId) => {
-    const selected = teams.find((t) => t.id === teamId);
+    // The ref, because a team just joined is not in this render's list yet
+    const selected = teamsRef.current.find((t) => t.id === teamId);
     setCurrentTeamState(selected || null);
     // setCurrentTeam sends whatever is queued and then pulls. A sync() of our
     // own beside it would race that pull ahead of the drain, and a game still
@@ -1648,17 +1727,119 @@ export default function App() {
     setIsFixtureModalOpen(true);
   };
 
+  const matches = fixtures.filter((f) => !isPractice(f));
+  const practices = fixtures.filter(isPractice);
+
+  const isFamily = Boolean(currentUser && currentTeam?.role === 'family');
+  useEffect(() => {
+    if (!currentTeam) return;
+    if (isFamily) safeSetToStorage(FAMILY_VIEW_KEY, '1');
+    else safeRemoveFromStorage(FAMILY_VIEW_KEY);
+  }, [currentTeam, isFamily]);
+  const expectsFamily = !isFamily && !currentTeam && Boolean(safeGetFromStorage(FAMILY_VIEW_KEY));
+  const isFamilyScreen = isFamily || (expectsFamily && (!authSettled || !navigator.onLine));
+
+  const isHubOpen = isFamily || activeTab === 'team';
+  const hub = useTeamHub({
+    user: currentUser,
+    team: currentTeam,
+    isOpen: isHubOpen,
+    // Families sign up through the hub, and the Schedule tab has its own copy
+    onEvents: isFamily ? undefined : (events) => setFixtures((prev) => adoptSignups(prev, events)),
+  });
+
+  useEffect(() => {
+    if (!pendingHub || !currentTeam) return;
+    const { view, teamId } = pendingHub;
+    setPendingHub(null);
+    setActiveTab('team');
+    setHubView(view);
+    if (teamId && teamId !== currentTeam.id && teamsRef.current.some((t) => t.id === teamId)) {
+      handleSelectTeam(teamId);
+    }
+  }, [pendingHub, currentTeam]);
+
+  /** Puts events on the schedule here, and then on the team's. */
+  const addFixtures = async (added, what) => {
+    setFixtures((prev) => [...prev, ...added]);
+    if (!currentUser || !currentTeam) return;
+    try {
+      const res = await pushFixturesBulk(added);
+      if (res.success && Array.isArray(res.data)) {
+        const savedById = new Map(res.data.map((saved, i) => [added[i]?.id, saved]));
+        setFixtures((prev) => prev.map((f) => savedById.get(f.id) || f));
+      } else {
+        reportSync(what, res);
+      }
+    } catch (e) {
+      console.error('Failed to save events:', e);
+      toast.error(`${what} could not be synced to the cloud`);
+    }
+  };
+
+  const updateFixture = (id, changes, what) => {
+    setFixtures((prev) => prev.map((f) => (
+      f.id === id ? { ...f, ...changes, updatedAt: new Date().toISOString() } : f
+    )));
+    if (!currentUser || !currentTeam) return;
+    pushFixtureUpdate(id, changes)
+      .then((res) => reportSync(what, res))
+      .catch(() => toast.error(`${what} could not be synced to the cloud`));
+  };
+
+  const handleSavePractice = (form, dates) => {
+    const { practice } = practiceModal;
+    if (practice) {
+      const changes = changedFields(practice, form);
+      if (Object.keys(changes).length > 0) updateFixture(practice.id, changes, 'Practice update');
+      return;
+    }
+    const seriesId = dates.length > 1 ? newId() : null;
+    const now = new Date().toISOString();
+    addFixtures(dates.map((gameDate) => ({
+      ...form,
+      id: newId(),
+      eventType: 'practice',
+      opponent: 'Practice',
+      homeAway: 'home',
+      status: 'upcoming',
+      seriesId,
+      gameDate,
+      createdAt: now,
+      updatedAt: now,
+    })), 'New practice');
+    toast.success(dates.length > 1 ? `${dates.length} practices added` : 'Practice added');
+  };
+
+  const laterInSeries = (practice) => (practice?.seriesId
+    ? practices.filter((p) => p.seriesId === practice.seriesId && p.gameDate > practice.gameDate)
+    : []);
+
+  const handleDeletePractice = (practice, andLater) => {
+    const ids = [practice, ...(andLater ? laterInSeries(practice) : [])].map((p) => p.id);
+    const gone = new Set(ids);
+    setFixtures((prev) => prev.filter((f) => !gone.has(f.id)));
+    setPracticeModal({ isOpen: false, practice: null });
+    toast.info(ids.length > 1 ? `${ids.length} practices deleted` : 'Practice deleted');
+    if (!currentUser || !currentTeam) return;
+    pushFixturesDelete(ids)
+      .then((res) => reportSync('Practice deletion', res))
+      .catch(() => toast.error('Practice deletion could not be synced to the cloud'));
+  };
+
   const handleSaveFixture = async (fixtureData) => {
     if (fixtureData.id) {
+      const changes = changedFields(editingFixture, fixtureData);
+      if (Object.keys(changes).length === 0) return;
       setFixtures((prev) =>
-        prev.map((f) => (f.id === fixtureData.id ? { ...f, ...fixtureData, updatedAt: new Date().toISOString() } : f))
+        prev.map((f) => (f.id === fixtureData.id ? { ...f, ...changes, updatedAt: new Date().toISOString() } : f))
       );
       if (currentUser && currentTeam) {
         // Through the sync engine, like a game edit: the call this replaced
         // went straight to the API inside a catch that only logged, so a match
         // rescheduled with no signal never left the device — and the next pull
         // put the old kick-off time back.
-        pushFixtureUpdate(fixtureData.id, fixtureData)
+        pushFixtureUpdate(fixtureData.id, changes)
           .then((res) => {
             reportSync('Match update', res);
           })
@@ -1757,7 +1938,8 @@ export default function App() {
     let finalFixtures = [];
     let toSync = [];
     if (mode === 'replace') {
-      finalFixtures = [...importedFixtures];
+      // The practices are not part of the match schedule being replaced
+      finalFixtures = [...practices, ...importedFixtures];
       toSync = [...importedFixtures];
     } else {
       const isDuplicate = (incoming, existing) => {
@@ -1771,7 +1953,7 @@ export default function App() {
       };
 
       const uniqueNew = importedFixtures.filter(
-        (imported) => !fixtures.some((existing) => isDuplicate(imported, existing))
+        (imported) => !matches.some((existing) => isDuplicate(imported, existing))
       );
 
       finalFixtures = [...fixtures, ...uniqueNew];
@@ -1800,7 +1982,7 @@ export default function App() {
             toast.error(`Schedule not replaced: ${res.error || 'the server refused it'}`);
             return;
           }
-          const oldIds = fixtures.map((f) => f.id);
+          const oldIds = matches.map((f) => f.id);
           const replaced = new Set(oldIds);
           await pushFixturesDelete(oldIds);
           // In case a pull landed between the two and put them back on screen
@@ -1843,6 +2025,8 @@ export default function App() {
         onOpenTeamModal={() => setIsTeamModalOpen(true)}
         onSignIn={signInWithGoogle}
         onSignOut={signOut}
+        familyView={isFamilyScreen}
+        unread={hub.info?.unread || 0}
       />
 
       {/* Main Content Area */}
@@ -1853,7 +2037,33 @@ export default function App() {
         first, never got one. That read as a gap at the top of Season,
         Schedule and Evaluation and nowhere else.
       */}
-      <main className="container max-w-6xl mx-auto px-4 py-6 flex-1" id="main-content">
+      <main
+        className={cn('container max-w-6xl mx-auto px-4 py-6 flex-1', (isHubOpen || isFamilyScreen) && 'hub-main')}
+        id="main-content"
+      >
+        {/* Team Tab Panel, and all a family sees */}
+        <div id="team-tab" className={isHubOpen || isFamilyScreen ? 'active block' : 'hidden'}>
+          {isFamilyScreen && !isFamily ? (
+            <p className="py-10 text-center text-sm text-muted-foreground" role="status">
+              {authSettled ? "You're offline. Your team will load once there is a signal." : 'Loading your team…'}
+            </p>
+          ) : isHubOpen && (
+            <TeamHub
+              hub={hub}
+              user={currentUser}
+              team={currentTeam}
+              view={hubView}
+              onViewChange={setHubView}
+              isVisible={isHubOpen}
+              ageDivision={currentTeam?.ageDivision || settings.ageDivision}
+              onSignIn={signInWithGoogle}
+              onCreateTeam={handleCreateTeam}
+            />
+          )}
+        </div>
+
+        {!isFamilyScreen && (
+        <>
         {/* Roster Tab Panel */}
         <div
           id="roster-tab"
@@ -1982,7 +2192,10 @@ export default function App() {
           className={cn(activeTab === 'schedule' ? "active block" : "hidden")}
         >
           <ScheduleTab
-            fixtures={fixtures}
+            fixtures={matches}
+            practices={practices}
+            onAddPractice={() => setPracticeModal({ isOpen: true, practice: null })}
+            onEditPractice={(practice) => setPracticeModal({ isOpen: true, practice })}
             players={players}
             teamName={currentTeam?.name || 'Our Team'}
             ageDivision={settings.ageDivision}
@@ -2010,10 +2223,12 @@ export default function App() {
             syncStatus={syncStatus}
           />
         </div>
+        </>
+        )}
       </main>
 
-      {/* Footer */}
-      <Footer />
+      {/* Footer. The hub fills the screen and ends in its own bar. */}
+      {!isHubOpen && !isFamilyScreen && <Footer />}
 
       {/* What the Print button puts on paper; hidden on screen */}
       <PrintSheet
@@ -2078,6 +2293,20 @@ export default function App() {
         onSave={handleSaveFixture}
       />
 
+      <PracticeModal
+        isOpen={practiceModal.isOpen}
+        practice={practiceModal.practice}
+        lastPractice={practices.at(-1)}
+        laterCount={laterInSeries(practiceModal.practice).length}
+        onClose={() => setPracticeModal({ isOpen: false, practice: null })}
+        onSave={handleSavePractice}
+        onCancelPractice={(practice, cancel) => {
+          updateFixture(practice.id, { status: cancel ? 'canceled' : 'upcoming' }, 'Practice update');
+          toast.info(cancel ? 'Practice canceled' : 'Practice is back on');
+        }}
+        onDelete={handleDeletePractice}
+      />
+
       <CustomFormationModal
         isOpen={isCustomFormationOpen}
         onClose={() => setIsCustomFormationOpen(false)}
@@ -2120,12 +2349,16 @@ export default function App() {
       <InviteModal
         isOpen={Boolean(inviteToken)}
         token={inviteToken}
+        signedIn={Boolean(currentUser)}
+        autoAccept={autoAcceptInvite}
+        onSignIn={handleInviteSignIn}
         onClose={() => {
           setInviteToken(null);
+          setAutoAcceptInvite(false);
           clearInviteTokenFromUrl();
         }}
-        onInviteAccepted={(teamId) => {
-          refreshTeams();
+        onInviteAccepted={async (teamId) => {
+          await refreshTeams();
           if (teamId) handleSelectTeam(teamId);
         }}
       />

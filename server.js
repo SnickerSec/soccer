@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import passport from 'passport';
@@ -11,6 +11,7 @@ import { configurePassport } from './server/auth.js';
 import pool from './server/db.js';
 import { canonicalRedirect } from './server/canonical-host.js';
 import { scheduleMaintenance } from './server/maintenance.js';
+import { scheduleReminders } from './server/reminders.js';
 
 // Route imports
 import authRoutes from './server/routes/auth.js';
@@ -20,6 +21,7 @@ import gameRoutes from './server/routes/games.js';
 import settingsRoutes from './server/routes/settings.js';
 import inviteRoutes from './server/routes/invites.js';
 import fixtureRoutes from './server/routes/fixtures.js';
+import hubRoutes from './server/routes/hub.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,6 +104,10 @@ app.use(limiter);
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 600,
+    // Per account once signed in. A sideline of families shares one address on
+    // the park's wifi, and often on a phone network too, so counting by address
+    // let a busy chat lock out the coach.
+    keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
     standardHeaders: true,
     legacyHeaders: false,
     message: 'Too many API requests, please try again later.'
@@ -167,6 +173,7 @@ app.use(gameRoutes);
 app.use(settingsRoutes);
 app.use(inviteRoutes);
 app.use(fixtureRoutes);
+app.use(hubRoutes);
 
 // CSRF error handler
 app.use((err, req, res, next) => {
@@ -185,4 +192,5 @@ app.listen(PORT, () => {
 // would log a failed connection.
 if (process.env.DATABASE_URL) {
     scheduleMaintenance(pool);
+    scheduleReminders();
 }

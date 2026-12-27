@@ -85,6 +85,9 @@ export function TeamModal({
     setTeamDivisionInput(team.ageDivision || '10U');
     setInviteLink('');
     setView('details');
+    setMembers([]);
+    // The member list carries e-mail addresses, which families do not get
+    if (team.role === 'family') return;
 
     try {
       const res = await getTeamMembers(team.id);
@@ -439,7 +442,7 @@ export function TeamModal({
         {view === 'details' && selectedTeam && (
           <div className="space-y-4 py-2" id="teamDetailsView">
             {/* Members Section */}
-            <div className="space-y-2">
+            <div className={selectedTeam.role === 'family' ? 'hidden' : 'space-y-2'}>
               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Team Members
               </h4>
@@ -512,6 +515,11 @@ export function TeamModal({
                     Generate Link
                   </Button>
                 </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Coaches and viewers both see ratings and evaluations. To invite families, use
+                  Settings on the Team tab.
+                </p>
 
                 {inviteLink && (
                   <div className="flex items-center gap-2 pt-1">

@@ -13,6 +13,7 @@ A professional lineup generator for AYSO youth soccer teams, ensuring fair play 
   - Minimizes position repetition
 - **Visual Field Display**: See player positions on a soccer field diagram for each quarter
 - **Season Stats Tracking**: Track lineups across an entire season with per-player statistics (games played, quarters, positions, goalkeeper duties)
+- **Team Hub**: Team chat, snack sign-up, and reminders for games and practices. Families join by one link and never see the roster
 - **Export Options**: Export lineups to text file or print
 - **Flexible Team Sizes**: Supports 5v5, 7v7, 9v9, and 11v11 formations
 

@@ -190,6 +190,16 @@ export async function sync() {
             getTeamSettings(currentTeamId)
         ]);
 
+        // A family may read the schedule and nothing else, so this is not a
+        // failure — but there is no roster, history or settings here to keep.
+        // Local storage stays as it is, and `pulled` is left off so App does
+        // not read it back as though it were this team's.
+        if (playersResult.status === 403 && fixturesResult.success) {
+            lastSyncTime = new Date();
+            updateStatus(SYNC_STATUS.SYNCED);
+            return { success: true };
+        }
+
         if (!playersResult.success || !gamesResult.success) {
             updateStatus(SYNC_STATUS.ERROR);
             return {
@@ -1374,9 +1384,13 @@ async function migrateLocalDataToCloud() {
     try {
         // Check if user already has teams
         const teamsResult = await getTeams();
-        if (teamsResult.success && teamsResult.data.length > 0) {
-            // Use existing team
-            currentTeamId = teamsResult.data[0].id;
+        // Only one they may write to. A parent who also coaches would otherwise
+        // have their roster refused by their child's team, and then replaced.
+        const writable = teamsResult.success
+            ? teamsResult.data.find(t => t.role !== 'family' && t.role !== 'viewer')
+            : null;
+        if (writable) {
+            currentTeamId = writable.id;
         } else {
             // Create new team
             const teamResult = await createTeam(

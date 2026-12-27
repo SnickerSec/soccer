@@ -49,7 +49,8 @@ const TEAM_SCOPED_KEYS = [
     'ayso_migration_status',
     'ayso_current_team',
     'ayso_current_lineup',
-    'shinguard_live_match'
+    'shinguard_live_match',
+    'shinguard_family_view'
 ];
 
 export function clearTeamScopedData() {

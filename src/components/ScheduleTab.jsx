@@ -41,6 +41,7 @@ import {
 import { downloadTextFile } from '@/modules/export';
 import { copyText } from '@/modules/clipboard';
 import { cn } from '@/lib/utils';
+import { PracticeList } from '@/components/PracticeList';
 import { toast } from 'sonner';
 
 export function ScheduleTab({
@@ -54,6 +55,9 @@ export function ScheduleTab({
   onGenerateLineupForFixture,
   onLaunchMatchdayForFixture,
   onImportScheduleFile,
+  practices = [],
+  onAddPractice,
+  onEditPractice,
 }) {
   const [filter, setFilter] = useState('all'); // 'all' | 'upcoming' | 'completed'
   const [isMatrixOpen, setIsMatrixOpen] = useState(false);
@@ -353,6 +357,8 @@ export function ScheduleTab({
           </CardContent>
         </Card>
       </div>
+
+      <PracticeList practices={practices} onAdd={onAddPractice} onEdit={onEditPractice} />
 
       {/* Fixtures List Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">

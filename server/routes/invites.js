@@ -8,6 +8,19 @@ import { requireAuth } from '../middleware.js';
 
 const router = Router();
 
+/** The team a family link opens, or undefined once it has expired or been reset. */
+async function findFamilyLink(db, token) {
+    const { rows } = await db.query(
+        `SELECT l.team_id, l.expires_at, t.name AS team_name, p.display_name AS invited_by_name
+         FROM team_family_links l
+         JOIN teams t ON t.id = l.team_id
+         LEFT JOIN profiles p ON p.id = l.created_by
+         WHERE l.token = $1 AND l.expires_at > NOW()`,
+        [token]
+    );
+    return rows[0];
+}
+
 // Get invite info (public, no auth required)
 router.get('/api/invites/:token', async (req, res) => {
     try {
@@ -23,6 +36,18 @@ router.get('/api/invites/:token', async (req, res) => {
         );
 
         if (result.rows.length === 0) {
+            const family = await findFamilyLink(pool, req.params.token);
+            if (family) {
+                return res.json({
+                    success: true,
+                    data: {
+                        teamName: family.team_name,
+                        role: 'family',
+                        invitedBy: family.invited_by_name,
+                        expiresAt: family.expires_at
+                    }
+                });
+            }
             return res.json({ success: false, error: 'Invalid or expired invite' });
         }
 
@@ -65,6 +90,24 @@ router.post('/api/invites/:token/accept', requireAuth, async (req, res) => {
         );
 
         if (inviteResult.rows.length === 0) {
+            const family = await findFamilyLink(client, req.params.token);
+            if (family) {
+                // The link sits in a group chat, so members open it again all
+                // the time. That is a way in, not an error, and it leaves the
+                // role they have alone: a coach tapping it stays a coach.
+                //
+                // They start with the chat read up to now, rather than with a
+                // season of unread messages.
+                await client.query(
+                    `INSERT INTO team_members (team_id, user_id, role, joined_at, last_read_message_id)
+                     VALUES ($1, $2, 'family', NOW(),
+                             (SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE team_id = $1))
+                     ON CONFLICT (team_id, user_id) DO NOTHING`,
+                    [family.team_id, req.user.id]
+                );
+                await client.query('COMMIT');
+                return res.json({ success: true, data: { teamId: family.team_id } });
+            }
             await client.query('ROLLBACK');
             return res.json({ success: false, error: 'Invalid or expired invite' });
         }

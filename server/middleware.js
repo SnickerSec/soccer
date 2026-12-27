@@ -17,17 +17,21 @@ export function requireAuth(req, res, next) {
 /**
  * Team roles, lowest to highest. A role satisfies any requirement at or below
  * its own level.
+ *
+ * `family` is a parent: the schedule, the snack list and the chat. It is below
+ * viewer because a viewer reads the ratings and evaluation comments, so a route
+ * open to family must return nothing about individual players.
  */
-export const ROLE_HIERARCHY = { viewer: 0, coach: 1, owner: 2 };
+export const ROLE_HIERARCHY = { family: 0, viewer: 1, coach: 2, owner: 3 };
 
 /**
  * Whether `userRole` satisfies `minRole`.
  *
  * Unknown roles rank below every requirement, so an unexpected value in the
- * database denies rather than grants.
+ * database denies rather than grants. So does a requirement nobody has heard of.
  */
 export function roleSatisfies(userRole, minRole) {
-    return (ROLE_HIERARCHY[userRole] ?? -1) >= (ROLE_HIERARCHY[minRole] ?? 0);
+    return (ROLE_HIERARCHY[userRole] ?? -1) >= (ROLE_HIERARCHY[minRole] ?? Infinity);
 }
 
 /**

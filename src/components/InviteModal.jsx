@@ -10,7 +10,13 @@ import { Button } from '@/components/ui/button';
 import { getInviteInfo, acceptInvite } from '@/modules/team-manager';
 import { toast } from 'sonner';
 
-export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
+const ROLE_NAMES = { family: 'Family', coach: 'Coach', viewer: 'Viewer' };
+
+/**
+ * `autoAccept` is for someone back from signing in, which they did by pressing
+ * Join: asking them to press it again would read as the first one failing.
+ */
+export function InviteModal({ isOpen, token, signedIn, autoAccept, onSignIn, onClose, onInviteAccepted }) {
   const [inviteData, setInviteData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAccepting, setIsAccepting] = useState(false);
@@ -35,9 +41,18 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
     }
   }, [isOpen, token]);
 
+  const shouldAutoAccept = Boolean(isOpen && autoAccept && signedIn && inviteData);
+  useEffect(() => {
+    if (shouldAutoAccept) handleAccept();
+  }, [shouldAutoAccept]);
+
   if (!isOpen || !token) return null;
 
-  const handleAccept = async () => {
+  async function handleAccept() {
+    if (!signedIn) {
+      onSignIn(token);
+      return;
+    }
     setIsAccepting(true);
     try {
       const res = await acceptInvite(token);
@@ -53,7 +68,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
     } finally {
       setIsAccepting(false);
     }
-  };
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -69,7 +84,9 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
         ) : inviteData ? (
           <div className="space-y-4 py-2">
             <p className="text-xs text-muted-foreground" id="inviteMessage">
-              You've been invited to join a soccer team.
+              {inviteData.role === 'family'
+                ? 'Join for the schedule, snack sign-up and team chat.'
+                : "You've been invited to join a soccer team."}
             </p>
 
             <div className="p-3 rounded-lg border bg-muted/40 text-xs space-y-1.5" id="inviteDetails">
@@ -79,7 +96,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
               </p>
               <p>
                 <strong className="text-foreground">Role:</strong>{' '}
-                <span id="inviteRoleName" className="capitalize">{inviteData.role || 'Coach'}</span>
+                <span id="inviteRoleName" className="capitalize">{ROLE_NAMES[inviteData.role] || 'Coach'}</span>
               </p>
               {inviteData.invitedBy && (
                 <p>
@@ -108,7 +125,7 @@ export function InviteModal({ isOpen, token, onClose, onInviteAccepted }) {
                 disabled={isAccepting}
                 className="text-xs"
               >
-                {isAccepting ? 'Accepting...' : 'Accept Invitation'}
+                {isAccepting ? 'Joining...' : signedIn ? 'Accept Invitation' : 'Join with Google'}
               </Button>
             </DialogFooter>
           </div>

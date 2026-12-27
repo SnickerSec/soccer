@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { syncStatusPresentation } from '@/modules/account-menu';
+import { UnreadBadge } from '@/components/hub/TeamHub';
 
 export function Header({
   activeTab = 'roster',
@@ -24,6 +25,8 @@ export function Header({
   onOpenTeamModal,
   onSignIn,
   onSignOut,
+  familyView = false,
+  unread = 0,
 }) {
   const { theme, toggleTheme } = useTheme();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -97,14 +100,15 @@ export function Header({
               Shinguard
             </h1>
             <p className="subtitle text-xs text-muted-foreground hidden sm:block mt-0.5 m-0">
-              Fair rotation for youth soccer
+              {familyView ? currentTeam?.name : 'Fair rotation for youth soccer'}
             </p>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <nav aria-label="Sections" className="site-nav tab-navigation flex justify-center">
-          <div role="tablist" className="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground grid w-full grid-cols-4 min-w-0 sm:min-w-[360px] max-w-[520px]">
+        {/* A family has one section, and its own bar to move around in it */}
+        <nav aria-label="Sections" className={cn('site-nav tab-navigation flex justify-center', familyView && 'hidden')}>
+          <div role="tablist" className="h-9 items-center rounded-lg bg-muted p-1 text-muted-foreground grid w-full grid-cols-[repeat(5,auto)] min-w-0 sm:min-w-[360px] max-w-[520px]">
             <button
               type="button"
               role="tab"
@@ -113,7 +117,7 @@ export function Header({
               aria-selected={activeTab === 'roster'}
               onClick={() => onTabChange && onTabChange('roster')}
               className={cn(
-                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
+                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
                 activeTab === 'roster' && "active bg-background text-foreground shadow font-semibold"
               )}
             >
@@ -127,7 +131,7 @@ export function Header({
               aria-selected={activeTab === 'season'}
               onClick={() => onTabChange && onTabChange('season')}
               className={cn(
-                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
+                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
                 activeTab === 'season' && "active bg-background text-foreground shadow font-semibold"
               )}
             >
@@ -141,11 +145,28 @@ export function Header({
               aria-selected={activeTab === 'schedule'}
               onClick={() => onTabChange && onTabChange('schedule')}
               className={cn(
-                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
+                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
                 activeTab === 'schedule' && "active bg-background text-foreground shadow font-semibold"
               )}
             >
               Schedule
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="team-tab-btn"
+              aria-controls="team-tab"
+              aria-selected={activeTab === 'team'}
+              onClick={() => onTabChange && onTabChange('team')}
+              className={cn(
+                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
+                activeTab === 'team' && "active bg-background text-foreground shadow font-semibold"
+              )}
+            >
+              <span className="relative">
+                Team
+                {unread > 0 && <UnreadBadge count={unread} />}
+              </span>
             </button>
             <button
               type="button"
@@ -155,7 +176,7 @@ export function Header({
               aria-selected={activeTab === 'evaluation'}
               onClick={() => onTabChange && onTabChange('evaluation')}
               className={cn(
-                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
+                "tab-button inline-flex items-center justify-center whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1 text-xs sm:text-sm font-medium transition-all cursor-pointer",
                 activeTab === 'evaluation' && "active bg-background text-foreground shadow font-semibold"
               )}
             >

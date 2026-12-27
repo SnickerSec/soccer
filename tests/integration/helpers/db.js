@@ -69,6 +69,8 @@ export const inviteRoutes = hasDb ? (await import('../../../server/routes/invite
 export const settingsRoutes = hasDb ? (await import('../../../server/routes/settings.js')).default : null;
 export const fixtureRoutes = hasDb ? (await import('../../../server/routes/fixtures.js')).default : null;
 
+export const hubRoutes = hasDb ? (await import('../../../server/routes/hub.js')).default : null;
+
 /**
  * Brings the test database up to date by running the migrations — the same
  * ones Railway's preDeployCommand runs against production.
@@ -99,7 +101,7 @@ export async function applySchema() {
  */
 export async function truncateAll() {
     await pool.query(`
-        TRUNCATE fixtures, players, games, team_members, teams, user_settings, profiles
+        TRUNCATE push_keys, push_subscriptions, team_messages, team_family_links, event_reminders, fixtures, players, games, team_members, teams, user_settings, profiles
         RESTART IDENTITY CASCADE
     `);
 }

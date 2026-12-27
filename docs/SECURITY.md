@@ -41,7 +41,7 @@ Two middlewares in `server/middleware.js`:
 - `requireTeamAccess(minRole)` — resolves the caller's role on the team and
   rejects with 403 when they are not a member or their role is too low.
 
-Roles are ordered `viewer < coach < owner`. An unrecognised role ranks below
+Roles are ordered `family < viewer < coach < owner`. `family` never reaches player data. An unrecognised role ranks below
 every requirement, so unexpected data denies rather than grants. A pending
 invitation does not count as membership: the lookup requires `joined_at IS NOT
 NULL`.
