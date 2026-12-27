@@ -15,6 +15,8 @@ import { eventTimes, eventTitle, isPractice, upcomingEvents } from '@/modules/hu
 import { formatMatchDate, generateSeasonIcs, toDateOnly } from '@/modules/schedule';
 import { downloadTextFile, exportFilename } from '@/modules/export';
 import { toast } from 'sonner';
+import { InstallCard } from '@/components/InstallCard';
+import { useInstall } from '@/hooks/useInstall';
 import { NotificationsCard } from './NotificationsCard';
 
 const DUTIES = [
@@ -30,6 +32,7 @@ export function HubEvents({ hub, user, team, ageDivision }) {
   const [naming, setNaming] = useState(null);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(null);
+  const { nudge: offerInstall } = useInstall();
 
   if (!hub.events) {
     return hub.error ? (
@@ -93,7 +96,8 @@ export function HubEvents({ hub, user, team, ageDivision }) {
         )}
       </div>
 
-      <NotificationsCard dismissible />
+      {/* One request at a time, or the events start halfway down a phone */}
+      {offerInstall ? <InstallCard dismissible /> : <NotificationsCard dismissible />}
 
       {events.length === 0 && (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">

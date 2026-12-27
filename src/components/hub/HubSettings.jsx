@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { hubApi } from '@/modules/hub';
 import { copyText } from '@/modules/clipboard';
 import { toast } from 'sonner';
+import { InstallCard } from '@/components/InstallCard';
 import { NotificationsCard } from './NotificationsCard';
 
 export function HubSettings({ hub, team }) {
@@ -24,6 +25,7 @@ export function HubSettings({ hub, team }) {
     <div className="space-y-3 pb-4" id="hubSettings">
       <h2 className="text-lg font-semibold">Settings</h2>
       {team.role === 'owner' && <FamilyLinkCard team={team} />}
+      <InstallCard />
       <NotificationsCard />
       {!info ? (
         <p className="text-sm text-muted-foreground" role="status">

@@ -285,6 +285,18 @@ subscription is an address the server will POST to and comes from the client, so
 `isPushEndpoint` allows only the browsers' own push services. On an iPhone, push
 needs the app on the Home Screen, and `NotificationsCard` says so.
 
+### Installing the app
+
+`src/modules/install.js` holds the browser's `beforeinstallprompt` event, which
+fires once and often before React has mounted, so `watchInstall` runs in
+`main.jsx`. `InstallCard` is the offer: a nudge on phones until it is dismissed,
+and always in Team → Settings; the account menu has it too. Safari has no such
+event, so there it gives the steps instead.
+
+An iPhone gives the installed app its own storage and its own sign-in. That is
+why the nudge on the Lineup tab waits for an account: a signed-out roster would
+seem to have vanished in the app.
+
 ### Creating a team before there is an account
 
 The Create Team button on the Lineup tab is shown signed out as well: a coach

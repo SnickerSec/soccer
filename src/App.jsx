@@ -22,6 +22,7 @@ import { InviteModal } from '@/components/InviteModal';
 import { Footer } from '@/components/Footer';
 import { PracticeModal } from '@/components/PracticeModal';
 import { TeamHub } from '@/components/hub/TeamHub';
+import { InstallCard } from '@/components/InstallCard';
 import { useTeamHub } from '@/hooks/useTeamHub';
 import { adoptSignups, changedFields, hubTarget, isPractice } from '@/modules/hub';
 import { refreshPush } from '@/modules/push-client';
@@ -2080,6 +2081,9 @@ export default function App() {
             </>
           ) : (
           <>
+          {/* Signed in only: an iPhone gives the installed app storage of its
+              own, so a roster kept on the device alone would not be in it */}
+          {currentUser && <InstallCard dismissible />}
           <RosterTab
             players={players}
             captains={captains}

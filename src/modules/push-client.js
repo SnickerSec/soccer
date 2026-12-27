@@ -3,6 +3,7 @@
  */
 
 import { api } from './api-client.js';
+import { isApple, isInstalled } from './install.js';
 
 export const PUSH_STATE = {
     ON: 'on',
@@ -12,13 +13,6 @@ export const PUSH_STATE = {
     NEEDS_INSTALL: 'needs-install',
     UNSUPPORTED: 'unsupported'
 };
-
-const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
-    // iPadOS calls itself a Mac
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches
-    || navigator.standalone === true;
 
 const isSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 

@@ -8,11 +8,15 @@ import {
   Settings,
   LogOut,
   Check,
+  Smartphone,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { syncStatusPresentation } from '@/modules/account-menu';
 import { UnreadBadge } from '@/components/hub/TeamHub';
+import { useInstall } from '@/hooks/useInstall';
+import { APPLE_STEPS, INSTALL_STATE, promptInstall } from '@/modules/install';
+import { toast } from 'sonner';
 
 export function Header({
   activeTab = 'roster',
@@ -31,6 +35,7 @@ export function Header({
   const { theme, toggleTheme } = useTheme();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const panelRef = useRef(null);
+  const { state: installState } = useInstall();
 
   const sync = syncStatusPresentation(syncStatus);
 
@@ -75,6 +80,15 @@ export function Header({
       } else if (onSelectTeam) {
         onSelectTeam(teamId);
       }
+    }
+    setIsMenuOpen(false);
+  };
+
+  const handleInstallClick = () => {
+    if (installState === INSTALL_STATE.APPLE) {
+      toast.info('Install Shinguard as an app', { description: APPLE_STEPS, duration: 20000 });
+    } else {
+      promptInstall();
     }
     setIsMenuOpen(false);
   };
@@ -331,6 +345,19 @@ export function Header({
                   <Settings className="h-3.5 w-3.5" />
                   Manage teams
                 </button>
+
+                {(installState === INSTALL_STATE.READY || installState === INSTALL_STATE.APPLE) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="installApp"
+                    onClick={handleInstallClick}
+                    className="account-item w-full text-left p-2 flex items-center gap-2 text-xs hover:bg-muted/50 rounded transition-colors cursor-pointer"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    Install app
+                  </button>
+                )}
 
                 <button
                   type="button"

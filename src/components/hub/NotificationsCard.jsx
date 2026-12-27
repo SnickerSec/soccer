@@ -13,7 +13,7 @@ const EXPLANATION = {
   [PUSH_STATE.ON]: 'This device gets reminders, changes and chat.',
   [PUSH_STATE.BLOCKED]: 'Notifications are blocked for this site. Allow them in your browser or phone settings, then come back.',
   [PUSH_STATE.NEEDS_INSTALL]:
-    'On an iPhone or iPad, add Shinguard to your Home Screen first: tap Share, then Add to Home Screen. Open it from there, sign in, and turn notifications on.',
+    'On an iPhone or iPad, install Shinguard first. Then open it from the Home Screen and turn notifications on here.',
   [PUSH_STATE.UNSUPPORTED]: 'This browser cannot show notifications. "Add to calendar" on the Events page is the next best thing.',
 };
 
@@ -32,7 +32,7 @@ export function NotificationsCard({ dismissible = false }) {
   }, []);
 
   if (!state || dismissed) return null;
-  if (dismissible && ![PUSH_STATE.OFF, PUSH_STATE.NEEDS_INSTALL].includes(state)) return null;
+  if (dismissible && state !== PUSH_STATE.OFF) return null;
 
   const isOn = state === PUSH_STATE.ON;
 

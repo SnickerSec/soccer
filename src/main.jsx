@@ -4,7 +4,10 @@ import App from './App';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toaster } from 'sonner';
+import { watchInstall } from './modules/install';
 import './index.css';
+
+watchInstall();
 
 if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
   navigator.serviceWorker.register('/sw.js').catch((err) => {

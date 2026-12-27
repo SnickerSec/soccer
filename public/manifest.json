@@ -1,7 +1,8 @@
 {
+    "id": "/",
     "name": "Shinguard",
     "short_name": "Shinguard",
-    "description": "Smart lineup generator with fair rotation for youth soccer",
+    "description": "Fair lineups, schedule, team chat and snack sign-up for youth soccer",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#1a1a2e",
