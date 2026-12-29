@@ -56,6 +56,13 @@ export function HubEvents({ hub, user, team, ageDivision }) {
     else toast.info(`${duty.label} is open again`);
   };
 
+  const handleReply = async (event, going) => {
+    setBusy(`${event.id}-reply`);
+    const res = await hub.setReply(event, going);
+    setBusy(null);
+    if (!res.success) toast.error(res.error || 'That did not go through. Try again.');
+  };
+
   const handleSignUp = (event, duty) => {
     if (hub.info?.familyLabel) {
       change(event, duty, true);
@@ -111,6 +118,8 @@ export function HubEvents({ hub, user, team, ageDivision }) {
           event={event}
           userId={user.id}
           busy={busy}
+          reply={hub.replies?.[event.id]}
+          onReply={handleReply}
           onSignUp={handleSignUp}
           onBackOut={(e, duty) => change(e, duty, false)}
         />
@@ -152,7 +161,65 @@ export function HubEvents({ hub, user, team, ageDivision }) {
   );
 }
 
-function EventCard({ event, userId, busy, onSignUp, onBackOut }) {
+const ANSWERS = [
+  { going: true, label: 'Going' },
+  { going: false, label: 'Not going' },
+];
+
+/** Your own answer, and for a coach everybody's. */
+function Reply({ event, reply, busy, onReply }) {
+  const { mine, people = [] } = reply;
+  const groups = [
+    { label: 'going', title: 'Going', names: people.filter((p) => p.going === true) },
+    { label: 'not going', title: 'Not going', names: people.filter((p) => p.going === false) },
+    { label: 'no answer', title: 'No answer', names: people.filter((p) => p.going === null) },
+  ];
+
+  return (
+    <div className="space-y-1">
+      <div
+        role="group"
+        aria-label={`Are you going? ${eventTitle(event)}, ${formatMatchDate(event.gameDate)}`}
+        className="flex flex-wrap items-center justify-between gap-2"
+      >
+        <span className="text-sm font-medium">Are you going?</span>
+        <div className="flex gap-2">
+          {ANSWERS.map(({ going, label }) => (
+            <Button
+              key={label}
+              size="sm"
+              variant={mine === going ? 'default' : 'outline'}
+              aria-pressed={mine === going}
+              disabled={busy}
+              onClick={() => onReply(event, mine === going ? null : going)}
+              className="gap-1.5"
+            >
+              {mine === going && <Check className="h-4 w-4" aria-hidden="true" />}
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      {people.length > 0 && (
+        <details className="event-replies text-sm">
+          <summary className="cursor-pointer py-2 text-muted-foreground">
+            {groups.map(({ label, names }) => `${names.length} ${label}`).join(' · ')}
+          </summary>
+          <dl className="space-y-1 pb-1">
+            {groups.filter(({ names }) => names.length > 0).map(({ title, names }) => (
+              <div key={title}>
+                <dt className="inline font-medium">{title}: </dt>
+                <dd className="inline break-words text-muted-foreground">{names.map((p) => p.name).join(', ')}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function EventCard({ event, userId, busy, reply, onReply, onSignUp, onBackOut }) {
   const canceled = event.status === 'canceled';
   const today = event.gameDate === toDateOnly();
 
@@ -200,6 +267,10 @@ function EventCard({ event, userId, busy, onSignUp, onBackOut }) {
       )}
 
       {event.notes && <p className="whitespace-pre-line break-words text-sm">{event.notes}</p>}
+
+      {!canceled && reply && (
+        <Reply event={event} reply={reply} busy={busy === `${event.id}-reply`} onReply={onReply} />
+      )}
 
       {!canceled && !isPractice(event) && (
         <ul className="divide-y rounded-lg border">

@@ -4,6 +4,7 @@ import { hubApi, mergeLatest } from '@/modules/hub';
 const EMPTY = {
   info: null,
   events: null,
+  replies: null,
   messages: null,
   hasMore: false,
   error: null,
@@ -60,6 +61,12 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
     }
   }, [teamId, patch]);
 
+  const loadReplies = useCallback(async () => {
+    if (!teamId) return;
+    const res = await hubApi.replies(teamId);
+    if (res.success && res.data) patch(teamId, { replies: res.data });
+  }, [teamId, patch]);
+
   const loadMessages = useCallback(async () => {
     if (!teamId) return;
     const res = await hubApi.messages(teamId);
@@ -80,8 +87,11 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
   const refresh = useCallback(() => {
     loadInfo();
     loadEvents();
-    if (isOpen) loadMessages();
-  }, [loadInfo, loadEvents, loadMessages, isOpen]);
+    if (isOpen) {
+      loadMessages();
+      loadReplies();
+    }
+  }, [loadInfo, loadEvents, loadMessages, loadReplies, isOpen]);
 
   useEffect(() => {
     setState(EMPTY);
@@ -98,6 +108,8 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
       source = new EventSource(`/api/teams/${encodeURIComponent(teamId)}/stream`);
       source.onmessage = ({ data }) => {
         if (data === 'schedule') loadEvents();
+        // An event that moved has lost its answers
+        if (isOpen && (data === 'schedule' || data === 'replies')) loadReplies();
         if (data === 'messages') {
           loadInfo();
           if (isOpen) loadMessages();
@@ -118,7 +130,7 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
       document.removeEventListener('visibilitychange', handleReturn);
       window.removeEventListener('online', handleReturn);
     };
-  }, [teamId, isOpen, refresh, loadEvents, loadInfo, loadMessages]);
+  }, [teamId, isOpen, refresh, loadEvents, loadInfo, loadMessages, loadReplies]);
 
   const loadOlder = useCallback(async () => {
     const oldest = state.messages?.[0]?.id;
@@ -167,6 +179,20 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
     return res;
   }, [teamId, patch, loadEvents]);
 
+  /** Says whether you are going, or takes it back with null. */
+  const setReply = useCallback(async (event, going) => {
+    const res = await hubApi.reply(event, going);
+    if (res.success) {
+      patch(teamId, (prev) => ({
+        replies: { ...prev.replies, [event.id]: { ...prev.replies?.[event.id], mine: going } },
+      }));
+    } else {
+      loadEvents();
+    }
+    await loadReplies();
+    return res;
+  }, [teamId, patch, loadEvents, loadReplies]);
+
   const saveMine = useCallback(async (prefs) => {
     const res = await hubApi.saveMine(teamId, prefs);
     if (res.success) patch(teamId, (prev) => ({ info: { ...prev.info, ...prefs } }));
@@ -180,6 +206,6 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
   }, [teamId, patch]);
 
   return {
-    ...state, teamId, refresh, loadOlder, send, removeMessage, markRead, changeSignup, saveMine, saveReminders,
+    ...state, teamId, refresh, loadOlder, send, removeMessage, markRead, changeSignup, setReply, saveMine, saveReminders,
   };
 }

@@ -64,7 +64,7 @@ suite('team hub', () => {
 
         test('no other team, and no coach controls', async () => {
             const other = await seedTeam(coach, 'Lions');
-            for (const path of ['hub', 'messages', 'stream', 'fixtures']) {
+            for (const path of ['hub', 'messages', 'replies', 'stream', 'fixtures']) {
                 const routes = path === 'fixtures' ? fixtureRoutes : hubRoutes;
                 expect((await as(mom, routes).get(`/api/teams/${other.id}/${path}`)).status).toBe(403);
             }
@@ -221,6 +221,69 @@ suite('team hub', () => {
         });
     });
 
+    describe('who is going', () => {
+        const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+        const at = { gameDate: day(3), gameTime: '14:00' };
+        const reply = (user, event, going, when = at) =>
+            as(user).put(`/api/fixtures/${event.id}/reply`).send({ going, ...when });
+        const read = async user => (await as(user).get(`/api/teams/${team.id}/replies`)).body.data;
+        const upcoming = (fields = {}) => addEvent({ game_date: at.gameDate, ...fields });
+
+        test('a coach sees everyone, a family only itself', async () => {
+            const event = await upcoming();
+            expect((await reply(mom, event, true)).status).toBe(200);
+            expect(await read(mom)).toEqual({ [event.id]: { mine: true } });
+            expect(await read(dad)).toEqual({ [event.id]: { mine: null } });
+            expect(await read(coach)).toEqual({ [event.id]: { mine: null, people: [
+                { name: 'dad', going: null }, { name: 'mom', going: true }
+            ] } });
+            const viewer = await seedUser('viewer@example.com');
+            await addMember(team, viewer, 'viewer');
+            expect(await read(viewer)).toEqual({ [event.id]: { mine: null } });
+            const list = await as(dad, fixtureRoutes).get(`/api/teams/${team.id}/fixtures`);
+            expect(JSON.stringify(list.body)).not.toMatch(/going/i);
+        });
+
+        test('can be changed, taken back, and leaves with the member', async () => {
+            const event = await upcoming({ event_type: 'practice' });
+            await reply(mom, event, true);
+            await reply(mom, event, false);
+            expect((await read(mom))[event.id].mine).toBe(false);
+            await reply(mom, event, null);
+            expect((await read(mom))[event.id].mine).toBe(null);
+            await reply(mom, event, true);
+            await pool.query('DELETE FROM team_members WHERE user_id = $1', [mom.id]);
+            expect((await read(coach))[event.id].people).toEqual([{ name: 'dad', going: null }]);
+        });
+
+        test('an event that moves asks again, and moving it back restores the answer', async () => {
+            const event = await upcoming();
+            await reply(mom, event, true);
+            const move = date => pool.query('UPDATE fixtures SET game_date = $2 WHERE id = $1', [event.id, date]);
+            await move(day(4));
+            expect((await read(mom))[event.id].mine).toBe(null);
+            // Still showing the old day
+            expect((await reply(mom, event, false)).status).toBe(409);
+            await move(at.gameDate);
+            expect((await read(mom))[event.id].mine).toBe(true);
+        });
+
+        test('works before the time is settled', async () => {
+            const event = await upcoming({ game_time: null });
+            expect((await reply(mom, event, true, { ...at, gameTime: '' })).status).toBe(200);
+            expect((await read(mom))[event.id].mine).toBe(true);
+        });
+
+        test('refuses strangers, canceled events and nonsense', async () => {
+            const event = await upcoming();
+            expect((await reply(await seedUser('x@example.com'), event, true)).status).toBe(403);
+            expect((await reply(mom, event, 'yes')).status).toBe(400);
+            expect((await reply(mom, event, true, {})).status).toBe(400);
+            await pool.query(`UPDATE fixtures SET status = 'canceled'`);
+            expect((await reply(mom, event, true)).status).toBe(409);
+        });
+    });
+
     test('practices are created in bulk with their end time and series', async () => {
         const practice = { eventType: 'practice', opponent: 'Practice', gameTime: '17:00', endTime: '18:00', seriesId: 's1' };
         const res = await as(coach, fixtureRoutes).post(`/api/teams/${team.id}/fixtures/bulk`)
@@ -262,7 +325,18 @@ suite('team hub', () => {
                 title: 'Tigers: Game vs Strikers',
                 body: "You're bringing the snack.\nTomorrow 2:00 PM · Field 2"
             });
-            expect(sent[0](dad.id).body).toBe("Tomorrow 2:00 PM · Field 2\nSnack: Mia's Family");
+            expect(sent[0](dad.id).body).toBe("Tomorrow 2:00 PM · Field 2\nSnack: Mia's Family\nAre you going? Tap to answer.");
+        });
+
+        test('the day before asks families who have not answered; two hours before asks nobody', async () => {
+            const event = await addEvent();
+            await as(mom).put(`/api/fixtures/${event.id}/reply`)
+                .send({ going: false, gameDate: '2026-09-12', gameTime: '14:00' });
+            await run(20);
+            const asks = (message, user) => message(user.id).body.includes('Are you going?');
+            expect([mom, dad, coach].map(u => asks(sent[0], u))).toEqual([false, true, false]);
+            await run(1);
+            expect(asks(sent[1], dad)).toBe(false);
         });
 
         test('silent when canceled, switched off, or with no time zone', async () => {
@@ -292,7 +366,7 @@ suite('team hub', () => {
             const { rows: [moved] } = await pool.query(
                 `UPDATE fixtures SET game_time = '15:00' WHERE id = $1 RETURNING *`, [event.id]);
             expect(await notifyEventChange(event, moved, coach.id, { now, notify })).toBe(true);
-            expect(sent[1]().body).toBe('Tigers\nTomorrow 3:00 PM · Field 2');
+            expect(sent[1]().body).toBe('Tigers\nTomorrow 3:00 PM · Field 2\nAre you going? Tap to answer.');
             expect(await run(20)).toBe(0);
 
             // Notes, snacks and games already played are nobody's lock screen

@@ -1,5 +1,5 @@
 /**
- * Team hub routes: chat, notifications and the family link.
+ * Team hub routes: who is going, chat, notifications and the family link.
  *
  * Everything here is open to families unless it says otherwise.
  */
@@ -8,11 +8,12 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import pool from '../db.js';
-import { requireAuth, requireTeamAccess, roleSatisfies } from '../middleware.js';
+import { getTeamRole, requireAuth, requireTeamAccess, roleSatisfies } from '../middleware.js';
 import { broadcast, openStream } from '../live.js';
 import { getPushKeys, inBackground, isPushEndpoint, notifyTeam } from '../push.js';
 import { isTimezone } from '../event-time.js';
 import { cleanName, isNameTaken } from '../guests.js';
+import { REPLY_STANDS } from '../reminders.js';
 
 const router = Router();
 
@@ -153,6 +154,84 @@ router.put('/api/teams/:teamId/hub/reminders', requireTeamAccess('coach'), async
         });
     } catch (error) {
         fail(res, 'Reminder settings', error);
+    }
+});
+
+/**
+ * Who is going to what is still to come. A coach gets everyone; anyone else
+ * only their own answer, since who is missing a game is a fact about a child.
+ */
+router.get('/api/teams/:teamId/replies', requireTeamAccess('family'), async (req, res) => {
+    const seesAll = roleSatisfies(req.teamRole, 'coach');
+    try {
+        const { rows } = await pool.query(
+            `SELECT f.id, tm.user_id, tm.role, r.going,
+                    COALESCE(NULLIF(tm.family_label, ''), NULLIF(p.display_name, ''), 'A family') AS name
+             FROM fixtures f
+             JOIN team_members tm ON tm.team_id = f.team_id
+             JOIN profiles p ON p.id = tm.user_id
+             LEFT JOIN event_replies r ON r.fixture_id = f.id AND r.user_id = tm.user_id
+                  AND ${REPLY_STANDS}
+             WHERE f.team_id = $1 AND f.status = 'upcoming' AND f.game_date >= CURRENT_DATE - 1
+               AND ($3 OR tm.user_id = $2)
+             ORDER BY lower(COALESCE(NULLIF(tm.family_label, ''), p.display_name)), tm.user_id`,
+            [req.params.teamId, req.user.id, seesAll]
+        );
+        const data = {};
+        for (const { id, user_id: userId, role, going, name } of rows) {
+            data[id] ??= seesAll ? { mine: null, people: [] } : { mine: null };
+            if (userId === req.user.id) data[id].mine = going;
+            // Coaches may answer, but are not chased for one
+            if (seesAll && (going !== null || role === 'family')) data[id].people.push({ name, going });
+        }
+        res.json({ success: true, data });
+    } catch (error) {
+        fail(res, 'List replies', error);
+    }
+});
+
+// Say whether you are going; null takes the answer back
+router.put('/api/fixtures/:id/reply', requireAuth, async (req, res) => {
+    const { going, gameDate, gameTime } = req.body;
+    if (going !== null && typeof going !== 'boolean') {
+        return res.status(400).json({ success: false, error: 'going must be true, false or null' });
+    }
+    if (typeof gameDate !== 'string' || typeof gameTime !== 'string') {
+        return res.status(400).json({ success: false, error: 'gameDate and gameTime are required' });
+    }
+
+    try {
+        const found = await pool.query('SELECT team_id FROM fixtures WHERE id = $1', [req.params.id]);
+        if (found.rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'This event is no longer on the schedule' });
+        }
+        const teamId = found.rows[0].team_id;
+        if (!roleSatisfies(await getTeamRole(teamId, req.user.id), 'family')) {
+            return res.status(403).json({ success: false, error: 'No access' });
+        }
+
+        if (going === null) {
+            await pool.query('DELETE FROM event_replies WHERE fixture_id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+        } else {
+            // Compared with what was on their screen: a coach may have just moved it
+            const { rowCount } = await pool.query(
+                `INSERT INTO event_replies (fixture_id, user_id, going, game_date, game_time)
+                 SELECT f.id, $2, $3, f.game_date, COALESCE(f.game_time, '') FROM fixtures f
+                 WHERE f.id = $1 AND f.status = 'upcoming'
+                   AND to_char(f.game_date, 'YYYY-MM-DD') = $4 AND COALESCE(f.game_time, '') = $5
+                 ON CONFLICT (fixture_id, user_id) DO UPDATE
+                 SET going = EXCLUDED.going, game_date = EXCLUDED.game_date,
+                     game_time = EXCLUDED.game_time, replied_at = NOW()`,
+                [req.params.id, req.user.id, going, gameDate, gameTime]
+            );
+            if (rowCount === 0) {
+                return res.status(409).json({ success: false, error: 'This event has just changed. Check it and answer again.' });
+            }
+        }
+        broadcast(teamId, 'replies');
+        res.json({ success: true });
+    } catch (error) {
+        fail(res, 'Reply', error);
     }
 });
 

@@ -263,6 +263,20 @@ The family link is one per team and reusable, unlike a coach invite, which the
 first person to open it spends. Opening it again as a member changes nothing, so
 a coach who taps it stays a coach.
 
+### Going or not going
+
+A reply is one row per member per event in `event_replies`, sent and read apart
+from the fixtures: `GET .../replies` gives a coach everyone and anybody else
+only their own, because who is missing a game is a fact about a child. Never put
+it in the fixture list, which every family reads.
+
+A reply carries the date and time it was given for and counts only while the
+event still has them (`REPLY_STANDS`), so moving an event asks everyone again
+and moving it back restores the answers. The client sends the date and time it
+was showing, and a mismatch answers 409. Counts are of members, not players: two
+parents of one child who both answer are two. Coaches may answer but only
+`family` members are listed as not having.
+
 ### Guests
 
 A parent can join by the family link with a name and no Google account. They are

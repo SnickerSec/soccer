@@ -27,6 +27,21 @@ export function dueReminder({ startsAt, timed }, now) {
     return null;
 }
 
+/** Whether reply `r` was to the date and time fixture `f` has now. */
+export const REPLY_STANDS = `r.game_date = f.game_date AND r.game_time = COALESCE(f.game_time, '')`;
+
+/** The families who have not said whether they are going. */
+async function unanswered(fixtureId) {
+    const { rows } = await pool.query(
+        `SELECT tm.user_id FROM fixtures f JOIN team_members tm ON tm.team_id = f.team_id
+         WHERE f.id = $1 AND tm.role = 'family' AND NOT EXISTS (
+             SELECT 1 FROM event_replies r
+             WHERE r.fixture_id = f.id AND r.user_id = tm.user_id AND ${REPLY_STANDS})`,
+        [fixtureId]
+    );
+    return new Set(rows.map(row => row.user_id));
+}
+
 /** Records a reminder as sent. False if it already was. */
 async function claim(fixtureId, kind, startsAt) {
     const { rows } = await pool.query(
@@ -60,19 +75,23 @@ function whenAndWhere(row, zone, now) {
 const eventLink = row => `/?hub=events&team=${row.team_id}`;
 
 /** What one person's reminder says; whoever has a duty is told that first. */
-export function reminderMessage(row, zone, now, userId) {
+export function reminderMessage(row, zone, now, userId, { ask = false } = {}) {
     const lines = [whenAndWhere(row, zone, now)];
+    let hasDuty = false;
     if (row.event_type !== 'practice') {
         const mine = [];
         if (row.snack_user_id === userId) mine.push('the snack');
         if (row.fruit_user_id === userId) mine.push('the halftime fruit');
-        if (mine.length > 0) {
+        hasDuty = mine.length > 0;
+        if (hasDuty) {
             lines.unshift(`You're bringing ${mine.join(' and ')}.`);
         } else {
             lines.push(row.snack_parent ? `Snack: ${row.snack_parent}` : 'Nobody has the snack yet');
         }
         if (row.jersey_color) lines.push(`Jersey: ${row.jersey_color}`);
     }
+    // Whoever is bringing something has as good as said so
+    if (ask && !hasDuty) lines.push('Are you going? Tap to answer.');
     return {
         title: `${row.team_name}: ${eventName(row)}`,
         body: lines.join('\n'),
@@ -99,8 +118,10 @@ export async function sendDueReminders({ now = new Date(), notify = notifyTeam }
             const start = eventStart(row, row.timezone);
             const kind = dueReminder(start, now);
             if (!kind || !await claim(row.id, kind, start.startsAt)) continue;
+            // Two hours ahead is too late for the answer to help
+            const toAsk = kind === 'day' ? await unanswered(row.id) : new Set();
             await notify(row.team_id, 'schedule',
-                userId => reminderMessage(row, row.timezone, now, userId));
+                userId => reminderMessage(row, row.timezone, now, userId, { ask: toAsk.has(userId) }));
             sent++;
         } catch (error) {
             console.error('Reminder error:', error);
@@ -144,7 +165,12 @@ export async function notifyEventChange(before, after, actorId, { now = new Date
         title: change === 'canceled'
             ? `CANCELED: ${eventName(after)}`
             : `${eventName(after)}: ${change}`,
-        body: `${team.name}\n${whenAndWhere(after, zone, now)}`,
+        body: [
+            team.name,
+            whenAndWhere(after, zone, now),
+            // A new time voids the answers given to the old one
+            change === 'new time' && 'Are you going? Tap to answer.'
+        ].filter(Boolean).join('\n'),
         url: eventLink(after),
         tag: `event-${after.id}`
     }), { exceptUserId: actorId });

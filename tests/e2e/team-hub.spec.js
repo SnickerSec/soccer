@@ -20,8 +20,8 @@ const event = (fields) => ({
     refereeDuty: '', fieldSetup: '', status: 'upcoming', notes: '', ...fields
 });
 
-async function signIn(page, role, { path = '/', events = [], failSends = 0 } = {}) {
-    const state = { events, messages: [], sent: [], puts: [], bulk: [], unread: 0, failSends };
+async function signIn(page, role, { path = '/', events = [], failSends = 0, replies = null } = {}) {
+    const state = { events, replies, replied: [], messages: [], sent: [], puts: [], bulk: [], unread: 0, failSends };
     const user = { id: 'me', email: 'kim@example.com', displayName: 'Kim Lee' };
     const ok = (data, more = {}) => ({ json: { success: true, data, ...more } });
 
@@ -68,6 +68,12 @@ async function signIn(page, role, { path = '/', events = [], failSends = 0 } = {
             Object.assign(target, { snackParent: "Mia's Family", snackUserId: 'me' });
             return route.fulfill(ok(target));
         }
+        if (is('GET', /\/replies$/)) return route.fulfill(ok(state.replies));
+        if (is('PUT', /\/reply$/)) {
+            state.replied.push(body());
+            state.replies.g1.mine = body().going;
+            return route.fulfill(ok(null));
+        }
         if (is('POST', /\/fixtures\/bulk$/)) {
             state.bulk.push(...body().fixtures);
             return route.fulfill(ok(body().fixtures.map((f, i) => event({ ...f, id: `saved-${i}` }))));
@@ -112,6 +118,26 @@ test.describe('as a family', () => {
         await page.locator('#familyNameInput').fill("Mia's Family");
         await page.locator('#familyNameDialog').getByRole('button', { name: 'Sign up' }).click();
         await expect(page.getByRole('button', { name: "Can't bring snack vs Strikers" })).toBeVisible();
+    });
+
+    test('says whether they are going, and can take it back', async ({ page }) => {
+        const state = await signIn(page, 'family', {
+            events: [event({ id: 'g1', gameDate: day(2) })], replies: { g1: { mine: null } }
+        });
+        await page.setViewportSize({ width: 320, height: 640 });
+        const going = page.getByRole('button', { name: 'Going', exact: true });
+        const not = page.getByRole('button', { name: 'Not going', exact: true });
+        await going.click();
+        await expect(going).toHaveAttribute('aria-pressed', 'true');
+        await not.click();
+        await expect(not).toHaveAttribute('aria-pressed', 'true');
+        await expect(going).toHaveAttribute('aria-pressed', 'false');
+        await not.click();
+        await expect(not).toHaveAttribute('aria-pressed', 'false');
+        expect(state.replied.map((r) => r.going)).toEqual([true, false, null]);
+        expect(state.replied[0]).toEqual({ going: true, gameDate: day(2), gameTime: '09:00' });
+        await expect(page.locator('.event-replies')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     });
 
     test('being beaten to it says by whom', async ({ page }) => {
@@ -206,6 +232,20 @@ test.describe('as a coach', () => {
         await page.locator('#location').fill('Field 9');
         await page.getByRole('button', { name: 'Update Match' }).click();
         await expect.poll(() => state.puts).toEqual([{ location: 'Field 9' }]);
+    });
+
+    test('sees who is going and who has not said', async ({ page }) => {
+        await signIn(page, 'coach', {
+            events: [event({ id: 'g1', gameDate: day(2) })],
+            replies: { g1: { mine: null, people: [
+                { name: "Mia's Family", going: true }, { name: 'Sam', going: true },
+                { name: 'Lee', going: false }, { name: 'Ana', going: null }
+            ] } }
+        });
+        await page.locator('#team-tab-btn').click();
+        await page.getByText('2 going · 1 not going · 1 no answer').click();
+        await expect(page.getByText("Mia's Family, Sam")).toBeVisible();
+        await expect(page.locator('.event-replies')).toContainText('No answer: Ana');
     });
 
     test('unread chat shows on the tab', async ({ page }) => {

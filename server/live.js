@@ -40,7 +40,7 @@ export function openStream(teamId, userId, req, res) {
     });
 }
 
-/** @param {'messages'|'schedule'} what */
+/** @param {'messages'|'schedule'|'replies'} what */
 export function broadcast(teamId, what) {
     for (const { res } of streams.get(teamId) || []) {
         res.write(`data: ${what}\n\n`);

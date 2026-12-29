@@ -24,6 +24,10 @@ export const hubApi = {
     events: teamId => call('get', `${team(teamId)}/fixtures`),
     signUp: (eventId, duty) => call('post', `/api/fixtures/${eventId}/signups/${duty}`),
     backOut: (eventId, duty) => call('delete', `/api/fixtures/${eventId}/signups/${duty}`),
+    replies: teamId => call('get', `${team(teamId)}/replies`),
+    // The date and time go along: the answer is to those
+    reply: ({ id, gameDate, gameTime }, going) =>
+        call('put', `/api/fixtures/${id}/reply`, { going, gameDate, gameTime: gameTime || '' }),
     messages: (teamId, before) =>
         call('get', `${team(teamId)}/messages${before ? `?before=${before}` : ''}`),
     send: (teamId, message) => call('post', `${team(teamId)}/messages`, message),
