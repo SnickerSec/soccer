@@ -17,6 +17,12 @@ export default defineConfig({
     webServer: {
         command: `PORT=${PORT} npm start`,
         url: `http://localhost:${PORT}`,
+        // With no database set, pg falls back to localhost:5432 with no password.
+        // A server there asks for one, and each attempt then holds a connection
+        // until PostgreSQL times it out: enough to use up all 100 and fail a
+        // test:db running beside this. Nothing listens on port 1, so it is
+        // refused at once instead.
+        env: process.env.DATABASE_URL ? {} : { PGHOST: 'localhost', PGPORT: '1' },
         // Never adopt a server that happens to be on the port already.
         //
         // This repo is worked on in git worktrees, and `npm start` in any of
