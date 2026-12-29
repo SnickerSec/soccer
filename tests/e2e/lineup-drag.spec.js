@@ -1,6 +1,11 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
 
+// Generating glides the page down to the lineup. A drag begun during the glide
+// never starts: Playwright scrolls again between the press and the move. With
+// reduced motion the app jumps there instead.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
 /**
  * Drag-and-drop swapping in the lineup grid.
  *
