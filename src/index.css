@@ -206,6 +206,10 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
   }
+  /* A family's header has no tabs, and the controls would take their column */
+  .header-controls {
+    grid-column: 3;
+  }
 }
 
 @media (max-width: 1024px) {

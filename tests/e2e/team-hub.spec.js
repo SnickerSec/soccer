@@ -97,6 +97,15 @@ test.describe('as a family', () => {
         await expect(page.locator('h1')).toHaveCount(1);
     });
 
+    test('the account button stays at the right of a wide header', async ({ page }) => {
+        await signIn(page, 'family');
+        await expect(nav(page, 'Events')).toBeVisible();
+        await page.setViewportSize({ width: 1280, height: 800 });
+        const header = await page.locator('.site-header-inner').boundingBox();
+        const controls = await page.locator('.header-controls').boundingBox();
+        expect(Math.abs(header.x + header.width - controls.x - controls.width)).toBeLessThan(2);
+    });
+
     test('signing up for snack asks for a name once and then says it is theirs', async ({ page }) => {
         await signIn(page, 'family', { events: [event({ id: 'g1', gameDate: day(2) })] });
         await page.getByRole('button', { name: 'Sign up for snack vs Strikers' }).click();
