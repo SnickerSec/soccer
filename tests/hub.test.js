@@ -37,6 +37,17 @@ describe('team hub logic', () => {
         expect(weeklyDates('2026-01-01', '2099-01-01')).toHaveLength(52);
     });
 
+    test('practices on several days of the week', () => {
+        // Starts on a Monday, so the first is the Tuesday
+        expect(weeklyDates('2026-10-26', '2026-11-05', [4, 2]))
+            .toEqual(['2026-10-27', '2026-10-29', '2026-11-03', '2026-11-05']);
+        expect(weeklyDates('2026-10-28', '', [2, 4])).toEqual(['2026-10-29', '2026-11-03']);
+        expect(weeklyDates('2026-10-26', '2026-10-26', [2])).toEqual([]);
+        expect(weeklyDates('2026-10-26', '', [])).toEqual([]);
+        // The server refuses a batch of more than 200
+        expect(weeklyDates('2026-01-01', '2099-01-01', [0, 1, 2, 3, 4, 5, 6])).toHaveLength(200);
+    });
+
     test('what is coming up keeps today and the canceled, soonest first', () => {
         const events = [
             { id: 'later', gameDate: '2026-09-12', gameTime: '14:00' },

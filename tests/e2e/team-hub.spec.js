@@ -164,11 +164,38 @@ test.describe('as a coach', () => {
         await page.getByRole('button', { name: 'Add Practice' }).click();
         await page.locator('#practice-gameDate').fill(day(1));
         await page.locator('#practice-until').fill(day(16));
-        await expect(page.getByText('Adds 3 practices.')).toBeVisible();
+        await expect(page.getByText(/^Adds 3 practices, /)).toBeVisible();
         await page.locator('#practiceModal').getByRole('button', { name: 'Add' }).click();
         await expect(page.locator('#practiceList li')).toHaveCount(3);
         await expect(page.getByText('No matches scheduled', { exact: true })).toBeVisible();
         await expect.poll(() => state.bulk.map((f) => f.gameDate)).toEqual([day(1), day(8), day(15)]);
+        expect(new Set(state.bulk.map((f) => f.seriesId)).size).toBe(1);
+    });
+
+    test('practices go in on every day of the week picked', async ({ page }) => {
+        const state = await signIn(page, 'coach');
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.locator('#schedule-tab-btn').click();
+        await page.getByRole('button', { name: 'Add Practice' }).click();
+        const modal = page.locator('#practiceModal');
+        const add = modal.getByRole('button', { name: 'Add', exact: true });
+        const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const dayButton = (offset) => modal.getByRole('button', { name: names[new Date(`${day(offset)}T12:00:00`).getDay()] });
+        await page.locator('#practice-gameDate').fill(day(1));
+        await expect(modal.locator('[aria-pressed="true"]')).toHaveCount(1);
+        await expect(dayButton(1)).toHaveAttribute('aria-pressed', 'true');
+
+        await dayButton(1).click();
+        await expect(modal.getByText('Pick at least one day.')).toBeVisible();
+        await expect(add).toBeDisabled();
+
+        await dayButton(2).click();
+        await dayButton(4).click();
+        await page.locator('#practice-until').fill(day(11));
+        await expect(modal.getByText(/^Adds 4 practices, /)).toBeVisible();
+        expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        await add.click();
+        await expect.poll(() => state.bulk.map((f) => f.gameDate)).toEqual([day(2), day(4), day(9), day(11)]);
         expect(new Set(state.bulk.map((f) => f.seriesId)).size).toBe(1);
     });
 

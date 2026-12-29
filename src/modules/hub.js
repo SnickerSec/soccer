@@ -82,16 +82,29 @@ export function continuesRun(previous, message) {
 }
 
 /** A year of weeks; a season is a third of that. */
-const MAX_SERIES = 52;
+const MAX_SERIES_DAYS = 52 * 7;
+/** As many as the server takes in one batch. */
+const MAX_SERIES = 200;
 
-/** The same weekday from `first` to `until`, both included. */
-export function weeklyDates(first, until) {
+/** 0 for Sunday, as Date has it. */
+export function weekday(date) {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(y, m - 1, d).getDay();
+}
+
+/**
+ * Every one of `days` (weekdays, 0 for Sunday) from `first` to `until`, both
+ * included. With no `until`, one week's worth.
+ */
+export function weeklyDates(first, until, days = [weekday(first)]) {
     const [y, m, d] = first.split('-').map(Number);
-    const dates = [first];
-    while (until && dates.length < MAX_SERIES) {
-        const next = toDateOnly(new Date(y, m - 1, d + 7 * dates.length));
-        if (next > until) break;
-        dates.push(next);
+    const dates = [];
+    const span = until ? MAX_SERIES_DAYS : 7;
+    for (let offset = 0; offset < span && dates.length < MAX_SERIES; offset++) {
+        const day = new Date(y, m - 1, d + offset);
+        const date = toDateOnly(day);
+        if (until && date > until) break;
+        if (days.includes(day.getDay())) dates.push(date);
     }
     return dates;
 }
