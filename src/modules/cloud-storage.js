@@ -319,6 +319,17 @@ export async function updateFixture(fixtureId, updates) {
 }
 
 /**
+ * Make the same change to several fixtures at once
+ */
+export async function bulkUpdateFixtures(teamId, ids, updates) {
+    try {
+        return await api.put(`/api/teams/${teamId}/fixtures`, { ids, updates });
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+/**
  * Delete a fixture
  */
 export async function deleteFixture(fixtureId) {

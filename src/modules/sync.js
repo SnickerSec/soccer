@@ -8,7 +8,7 @@ import { getCurrentUser, getUserSettings, updateUserSettings } from './auth.js';
 import {
     getTeams, createTeam, getPlayers, replaceRoster,
     getGames, saveGame, updateGame, deleteGame, bulkImportGames,
-    getFixtures, saveFixture, updateFixture, deleteFixture, bulkImportFixtures,
+    getFixtures, saveFixture, updateFixture, deleteFixture, bulkImportFixtures, bulkUpdateFixtures,
     getTeamSettings, saveTeamSettings
 } from './cloud-storage.js';
 import { safeGetFromStorage, safeSetToStorage, safeParseJSON } from './storage.js';
@@ -909,6 +909,53 @@ export async function pushFixtureUpdate(fixtureId, updates) {
 }
 
 /**
+ * Make the same change to several events: a practice and the rest of its set.
+ *
+ * One request and one queue entry rather than one per event, because the
+ * server notifies families per request.
+ */
+export async function pushFixturesUpdate(fixtureIds, updates) {
+    const changing = new Set(fixtureIds);
+    writeLocalFixtures(readLocalFixtures().map(f => (changing.has(f.id) ? { ...f, ...updates } : f)));
+
+    if (!currentTeamId) {
+        return { success: false, error: 'No team selected' };
+    }
+
+    // One still waiting to be created takes the change with it
+    const ids = [...changing].filter(id => !editQueuedSave('fixtures', id, updates));
+    if (ids.length === 0) {
+        return { success: true, queued: true };
+    }
+
+    const teamId = currentTeamId;
+    if (!navigator.onLine || !await isAuthenticated()) {
+        queueChange('fixtures', 'bulk_update', { ids, updates }, { teamId });
+        return { success: true, queued: true };
+    }
+
+    updateStatus(SYNC_STATUS.SYNCING);
+
+    try {
+        const result = await bulkUpdateFixtures(teamId, ids, updates);
+        if (!result.success) {
+            updateStatus(SYNC_STATUS.ERROR);
+            if (editIsFinal(result.status)) return result;
+            queueChange('fixtures', 'bulk_update', { ids, updates }, { teamId });
+            return { ...result, queued: true };
+        }
+
+        lastSyncTime = new Date();
+        updateStatus(SYNC_STATUS.SYNCED);
+        return result;
+    } catch (error) {
+        queueChange('fixtures', 'bulk_update', { ids, updates }, { teamId });
+        updateStatus(SYNC_STATUS.ERROR);
+        return { success: false, queued: true, error: error.message };
+    }
+}
+
+/**
  * Remove a match from the schedule, on the device and in the cloud.
  *
  * Now that sync() pulls the schedule and replaces the local copy with it, a
@@ -1242,6 +1289,13 @@ async function drainQueue() {
                 // A 404 means the match has since been deleted, by this coach
                 // on another device or by another coach. There is nothing left
                 // to edit, so the entry is done rather than retried forever.
+                if (result.success || editIsFinal(result.status)) {
+                    processed++;
+                } else {
+                    remaining.push(item);
+                }
+            } else if (item.entityType === 'fixtures' && item.action === 'bulk_update') {
+                const result = await bulkUpdateFixtures(teamId, item.data.ids, item.data.updates);
                 if (result.success || editIsFinal(result.status)) {
                     processed++;
                 } else {

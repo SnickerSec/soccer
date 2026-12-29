@@ -81,6 +81,7 @@ import {
   pushGameUpdate,
   pushGamesDelete,
   pushFixturesDelete,
+  pushFixturesUpdate,
   pushGameDelete,
   pushFixture,
   pushFixturesBulk,
@@ -1806,11 +1807,32 @@ export default function App() {
       .catch(() => toast.error(`${what} could not be synced to the cloud`));
   };
 
-  const handleSavePractice = (form, dates) => {
+  const updateFixtures = (ids, changes, what) => {
+    if (ids.length === 1) {
+      updateFixture(ids[0], changes, what);
+      return;
+    }
+    const changing = new Set(ids);
+    const updatedAt = new Date().toISOString();
+    setFixtures((prev) => prev.map((f) => (changing.has(f.id) ? { ...f, ...changes, updatedAt } : f)));
+    if (!currentUser || !currentTeam) return;
+    pushFixturesUpdate(ids, changes)
+      .then((res) => reportSync(what, res))
+      .catch(() => toast.error(`${what} could not be synced to the cloud`));
+  };
+
+  /** `later`: the practices after it in its set that are to change with it. */
+  const handleSavePractice = (form, dates, later) => {
     const { practice } = practiceModal;
     if (practice) {
       const changes = changedFields(practice, form);
-      if (Object.keys(changes).length > 0) updateFixture(practice.id, changes, 'Practice update');
+      if (Object.keys(changes).length > 0) {
+        updateFixtures([practice, ...later].map((p) => p.id), changes, 'Practice update');
+        if (later.length > 0) toast.success(`${later.length + 1} practices updated`);
+      } else if (later.length > 0) {
+        // Or it would look as if the later ones had been made to match this one
+        toast.info('Nothing was changed, so the later practices stay as they are.');
+      }
       return;
     }
     const seriesId = dates.length > 1 ? newId() : null;
@@ -2319,12 +2341,14 @@ export default function App() {
         isOpen={practiceModal.isOpen}
         practice={practiceModal.practice}
         lastPractice={practices.at(-1)}
-        laterCount={laterInSeries(practiceModal.practice).length}
+        later={laterInSeries(practiceModal.practice)}
         onClose={() => setPracticeModal({ isOpen: false, practice: null })}
         onSave={handleSavePractice}
-        onCancelPractice={(practice, cancel) => {
-          updateFixture(practice.id, { status: cancel ? 'canceled' : 'upcoming' }, 'Practice update');
-          toast.info(cancel ? 'Practice canceled' : 'Practice is back on');
+        onCancelPractice={(changing, cancel) => {
+          updateFixtures(changing.map((p) => p.id), { status: cancel ? 'canceled' : 'upcoming' }, 'Practice update');
+          const many = changing.length > 1;
+          if (cancel) toast.info(many ? `${changing.length} practices canceled` : 'Practice canceled');
+          else toast.info(many ? `${changing.length} practices are back on` : 'Practice is back on');
         }}
         onDelete={handleDeletePractice}
       />

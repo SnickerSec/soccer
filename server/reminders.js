@@ -145,36 +145,69 @@ export function describeChange(before, after) {
 }
 
 /** Tells the team an event was called off or moved. Not about ones long gone. */
-export async function notifyEventChange(before, after, actorId, { now = new Date(), notify = notifyTeam } = {}) {
-    const change = describeChange(before, after);
-    if (!change) return false;
+export const notifyEventChange = (before, after, actorId, options) =>
+    notifyEventChanges([[before, after]], actorId, options);
 
-    const { rows } = await pool.query('SELECT name, timezone FROM teams WHERE id = $1', [after.team_id]);
+/**
+ * The same for several changed together, in one notification: calling off the
+ * rest of a season must not ring a phone once a week's worth.
+ *
+ * @param {Array<[object, object]>} pairs - each event before and after, all of one team
+ */
+export async function notifyEventChanges(pairs, actorId, { now = new Date(), notify = notifyTeam } = {}) {
+    const byChange = new Map();
+    for (const [before, after] of pairs) {
+        const change = describeChange(before, after);
+        if (change) byChange.set(change, [...(byChange.get(change) || []), after]);
+    }
+    if (byChange.size === 0) return false;
+
+    const teamId = pairs[0][1].team_id;
+    const { rows } = await pool.query('SELECT name, timezone FROM teams WHERE id = $1', [teamId]);
     const team = rows[0];
     if (!team) return false;
     const zone = team.timezone || 'UTC';
-    const start = eventStart(after, zone);
-    const day = 24 * HOUR;
-    if (start.startsAt.getTime() < now.getTime() - (team.timezone ? 0 : day)) return false;
+    const grace = team.timezone ? 0 : 24 * HOUR;
 
-    // This says when it is, so the day-ahead reminder a minute from now need not
-    const kind = team.timezone && after.status === 'upcoming' && dueReminder(start, now);
-    if (kind) await claim(after.id, kind, start.startsAt);
+    let told = false;
+    for (const [change, changed] of byChange) {
+        const events = changed
+            .map(event => ({ event, start: eventStart(event, zone) }))
+            .filter(({ start }) => start.startsAt.getTime() >= now.getTime() - grace)
+            .sort((a, b) => a.start.startsAt - b.start.startsAt);
+        if (events.length === 0) continue;
 
-    await notify(after.team_id, 'schedule', () => ({
-        title: change === 'canceled'
-            ? `CANCELED: ${eventName(after)}`
-            : `${eventName(after)}: ${change}`,
-        body: [
-            team.name,
-            whenAndWhere(after, zone, now),
-            // A new time voids the answers given to the old one
-            change === 'new time' && 'Are you going? Tap to answer.'
-        ].filter(Boolean).join('\n'),
-        url: eventLink(after),
-        tag: `event-${after.id}`
-    }), { exceptUserId: actorId });
-    return true;
+        // This says when it is, so the day-ahead reminder a minute from now need not
+        for (const { event, start } of events) {
+            const kind = team.timezone && event.status === 'upcoming' && dueReminder(start, now);
+            if (kind) await claim(event.id, kind, start.startsAt);
+        }
+
+        const first = events[0].event;
+        const last = events.at(-1).event;
+        const what = events.length === 1 ? eventName(first)
+            : `${events.length} ${events.every(({ event }) => event.event_type === 'practice') ? 'practices' : 'events'}`;
+        const when = events.length === 1 ? whenAndWhere(first, zone, now) : [
+            `${dayWord(toDateOnly(first.game_date), zone, now)} to ${dayWord(toDateOnly(last.game_date), zone, now)}`,
+            // Only what is true of all of them
+            events.every(({ event }) => event.game_time === first.game_time) && formatClock(first.game_time),
+            events.every(({ event }) => event.location === first.location) && first.location
+        ].filter(Boolean).join(' · ');
+
+        await notify(teamId, 'schedule', () => ({
+            title: change === 'canceled' ? `CANCELED: ${what}` : `${what}: ${change}`,
+            body: [
+                team.name,
+                when,
+                // A new time voids the answers given to the old one
+                change === 'new time' && 'Are you going? Tap to answer.'
+            ].filter(Boolean).join('\n'),
+            url: eventLink(first),
+            tag: `event-${first.id}`
+        }), { exceptUserId: actorId });
+        told = true;
+    }
+    return told;
 }
 
 /** Checks every minute. Returns a function that stops it. */

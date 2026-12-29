@@ -21,7 +21,7 @@ const event = (fields) => ({
 });
 
 async function signIn(page, role, { path = '/', events = [], failSends = 0, replies = null } = {}) {
-    const state = { events, replies, replied: [], messages: [], sent: [], puts: [], bulk: [], unread: 0, failSends };
+    const state = { events, replies, replied: [], messages: [], sent: [], puts: [], bulk: [], manyPuts: [], unread: 0, failSends };
     const user = { id: 'me', email: 'kim@example.com', displayName: 'Kim Lee' };
     const ok = (data, more = {}) => ({ json: { success: true, data, ...more } });
 
@@ -77,6 +77,10 @@ async function signIn(page, role, { path = '/', events = [], failSends = 0, repl
         if (is('POST', /\/fixtures\/bulk$/)) {
             state.bulk.push(...body().fixtures);
             return route.fulfill(ok(body().fixtures.map((f, i) => event({ ...f, id: `saved-${i}` }))));
+        }
+        if (is('PUT', /\/api\/teams\/[^/]+\/fixtures$/)) {
+            state.manyPuts.push(body());
+            return route.fulfill(ok([]));
         }
         if (is('PUT', /\/api\/fixtures\//)) {
             state.puts.push(body());
@@ -223,6 +227,47 @@ test.describe('as a coach', () => {
         await add.click();
         await expect.poll(() => state.bulk.map((f) => f.gameDate)).toEqual([day(2), day(4), day(9), day(11)]);
         expect(new Set(state.bulk.map((f) => f.seriesId)).size).toBe(1);
+    });
+
+    test('a change can be made to the rest of a set of practices', async ({ page }) => {
+        const practice = (id, offset, more) => event({
+            id, gameDate: day(offset), eventType: 'practice', opponent: 'Practice', seriesId: 's', gameTime: '17:00', endTime: '18:00', ...more
+        });
+        const state = await signIn(page, 'coach', { events: [
+            practice('p1', 1), practice('p2', 8), practice('p3', 15), practice('p4', 22, { status: 'canceled' })
+        ] });
+        await page.locator('#schedule-tab-btn').click();
+        const modal = page.locator('#practiceModal');
+        const open = (n) => page.locator('#practiceList li').nth(n).getByRole('button', { name: /^Edit practice/ }).click();
+
+        // Alone unless asked
+        await open(1);
+        await expect(modal.getByLabel('Only this practice')).toBeChecked();
+        await modal.getByLabel('Field / Park').fill('Field 7');
+        await modal.getByRole('button', { name: 'Save' }).click();
+        await expect.poll(() => state.puts).toEqual([{ location: 'Field 7' }]);
+        expect(state.manyPuts).toEqual([]);
+
+        await open(1);
+        await modal.getByLabel('This and 2 later').check();
+        await modal.getByLabel('Starts').fill('16:30');
+        await modal.getByRole('button', { name: 'Save' }).click();
+        await expect.poll(() => state.manyPuts).toEqual([{ ids: ['p2', 'p3', 'p4'], updates: { gameTime: '16:30' } }]);
+        await expect(page.locator('#practiceList li').nth(0)).toContainText('5:00 PM');
+        await expect(page.locator('#practiceList li').nth(2)).toContainText('4:30 PM');
+
+        // A date is this one's own
+        await open(0);
+        await modal.getByLabel('This and 3 later').check();
+        await page.locator('#practice-gameDate').fill(day(2));
+        await expect(modal.getByLabel('This and 3 later')).toBeDisabled();
+        await expect(modal.getByLabel('Only this practice')).toBeChecked();
+        await page.locator('#practice-gameDate').fill(day(1));
+
+        // The one already off is left out
+        await modal.getByRole('button', { name: 'Cancel this and 2 later' }).click();
+        await expect.poll(() => state.manyPuts.at(-1)).toEqual({ ids: ['p1', 'p2', 'p3'], updates: { status: 'canceled' } });
+        await expect(page.getByText('3 practices canceled')).toBeVisible();
     });
 
     test('editing a match sends what changed, not the snack somebody just took', async ({ page }) => {

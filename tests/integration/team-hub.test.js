@@ -11,7 +11,7 @@ import {
 } from './helpers/db.js';
 import { buildApp } from '../helpers/test-app.js';
 
-const { sendDueReminders, notifyEventChange } = hasDb ? await import('../../server/reminders.js') : {};
+const { sendDueReminders, notifyEventChange, notifyEventChanges } = hasDb ? await import('../../server/reminders.js') : {};
 const { notifyTeam } = hasDb ? await import('../../server/push.js') : {};
 
 const suite = hasDb ? describe : describe.skip;
@@ -284,6 +284,33 @@ suite('team hub', () => {
         });
     });
 
+    describe('changing several practices at once', () => {
+        const put = (user, ids, updates) => as(user, fixtureRoutes)
+            .put(`/api/teams/${team.id}/fixtures`).send({ ids, updates });
+
+        test('changes those named, on this team only', async () => {
+            const [a, b, c] = [await addEvent({ event_type: 'practice' }), await addEvent({ event_type: 'practice' }), await addEvent()];
+            const other = await seedTeam(coach, 'Lions');
+            await pool.query('UPDATE fixtures SET team_id = $1 WHERE id = $2', [other.id, c.id]);
+            const res = await put(coach, [a.id, b.id, c.id, 'made-up-here'], { gameTime: '18:30', location: "O'Neil Park" });
+            expect(res.status).toBe(200);
+            expect(res.body.data.map(f => f.id).sort()).toEqual([a.id, b.id].sort());
+            const { rows } = await pool.query('SELECT id, game_time, location FROM fixtures');
+            const byId = Object.fromEntries(rows.map(r => [r.id, [r.game_time, r.location]]));
+            expect(byId).toEqual({ [a.id]: ['18:30', "O'Neil Park"], [b.id]: ['18:30', "O'Neil Park"], [c.id]: ['14:00', 'Field 2'] });
+        });
+
+        test('is for coaches, and refuses what each event has its own of', async () => {
+            const { id } = await addEvent();
+            expect((await put(mom, [id], { location: 'x' })).status).toBe(403);
+            for (const [ids, updates] of [
+                [[id], { gameDate: '2026-01-01' }], [[id], { snackParent: 'x' }], [[id], {}], [[id], { status: 'lost' }],
+                [[id], { location: { a: 1 } }], [[id], null], [[], { location: 'x' }], ['x', { location: 'x' }],
+                [Array(201).fill(id), { location: 'x' }]
+            ]) expect((await put(coach, ids, updates)).status).toBe(400);
+        });
+    });
+
     test('practices are created in bulk with their end time and series', async () => {
         const practice = { eventType: 'practice', opponent: 'Practice', gameTime: '17:00', endTime: '18:00', seriesId: 's1' };
         const res = await as(coach, fixtureRoutes).post(`/api/teams/${team.id}/fixtures/bulk`)
@@ -373,6 +400,29 @@ suite('team hub', () => {
             expect(await notifyEventChange(event, { ...event, notes: 'x' }, coach.id, { now, notify })).toBe(false);
             expect(await notifyEventChange(event, { ...event, location: 'x' }, coach.id,
                 { now: hoursBefore(-48), notify })).toBe(false);
+        });
+
+        test('several changed together are one notification', async () => {
+            const days = ['2026-09-08', '2026-09-12', '2026-09-19', '2026-09-26'];
+            const before = [];
+            for (const game_date of days) before.push(await addEvent({ event_type: 'practice', opponent: 'Practice', game_date }));
+            const now = hoursBefore(20);
+            const change = fields => notifyEventChanges(before.map(b => [b, { ...b, ...fields }]), coach.id, { now, notify });
+
+            // The first has been and gone
+            expect(await change({ status: 'canceled' })).toBe(true);
+            expect(sent).toHaveLength(1);
+            expect(sent[0]()).toMatchObject({
+                title: 'CANCELED: 3 practices', body: 'Tigers\nTomorrow to Sat, Sep 26 · 2:00 PM · Field 2'
+            });
+
+            expect(await change({ game_time: '15:00' })).toBe(true);
+            expect(sent[1]()).toMatchObject({
+                title: '3 practices: new time',
+                body: 'Tigers\nTomorrow to Sat, Sep 26 · 3:00 PM · Field 2\nAre you going? Tap to answer.'
+            });
+            expect(await change({ notes: 'x' })).toBe(false);
+            expect(sent).toHaveLength(2);
         });
 
         test('opening the app elsewhere does not move the team', async () => {

@@ -107,6 +107,10 @@ jest.unstable_mockModule('../src/modules/cloud-storage.js', () => ({
         return fixtureDeleteResult(fixtureId);
     },
     bulkImportGames: async () => ({ success: true }),
+    bulkUpdateFixtures: async (teamId, ids, updates) => {
+        calls.push(`push:bulkUpdateFixtures:${teamId}:${ids.join(',')}:${JSON.stringify(updates)}`);
+        return fixtureUpdateResult(ids, updates);
+    },
     bulkImportFixtures: async (teamId, fixtures) => {
         writeTeams.push(`bulk:${teamId}`);
         calls.push(`push:bulkImportFixtures:${fixtures.map(f => f.opponent).join(',')}`);
@@ -140,6 +144,7 @@ let pushGameUpdate;
 let pushGameDelete;
 let pushGamesDelete;
 let pushFixturesDelete;
+let pushFixturesUpdate;
 let pushFixture;
 let pushFixturesBulk;
 let pushFixtureUpdate;
@@ -239,7 +244,7 @@ beforeEach(async () => {
     globalThis.navigator = { onLine: true };
     ({
         initSync, sync, processQueue, pushGame, pushGameUpdate, pushGameDelete,
-        pushGamesDelete, pushFixturesDelete,
+        pushGamesDelete, pushFixturesDelete, pushFixturesUpdate,
         pushFixture, pushFixturesBulk, pushFixtureUpdate, pushFixtureDelete, pushSettings,
         pushPlayers, setCurrentTeam
     } = await loadSync());
@@ -1289,6 +1294,50 @@ describe('pushFixtureUpdate', () => {
         const result = await freshUpdate('cloud-fix-1', { gameTime: '11:30' });
 
         expect(result).toEqual({ success: false, error: 'No team selected' });
+    });
+});
+
+describe('pushFixturesUpdate', () => {
+    const updates = { gameTime: '18:00' };
+    beforeEach(async () => {
+        await signInWithTeam();
+        setLocalFixtures([{ id: 'p-1' }, { id: 'p-2' }, { id: 'p-3' }]);
+    });
+
+    test('goes as one request, and changes only those named', async () => {
+        expect((await pushFixturesUpdate(['p-1', 'p-2'], updates)).success).toBe(true);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toMatch(/^push:bulkUpdateFixtures:.*:p-1,p-2:{"gameTime":"18:00"}$/);
+        expect(localFixtures()).toEqual([{ id: 'p-1', ...updates }, { id: 'p-2', ...updates }, { id: 'p-3' }]);
+    });
+
+    test('a failure is queued as one entry, and the drain sends it once', async () => {
+        fixtureUpdateResult = () => ({ success: false, status: 500 });
+        expect(await pushFixturesUpdate(['p-1', 'p-2'], updates)).toMatchObject({ queued: true });
+        expect(remainingQueue()).toHaveLength(1);
+        await processQueue();
+        expect(remainingQueue()).toHaveLength(1);
+
+        fixtureUpdateResult = () => ({ success: true });
+        calls = [];
+        await processQueue();
+        expect(calls).toHaveLength(1);
+        expect(remainingQueue()).toEqual([]);
+    });
+
+    test('a refusal is not queued', async () => {
+        fixtureUpdateResult = () => ({ success: false, status: 403 });
+        expect((await pushFixturesUpdate(['p-1'], updates)).queued).toBeUndefined();
+        expect(remainingQueue()).toEqual([]);
+    });
+
+    test('practices not yet created take it with them', async () => {
+        globalThis.navigator = { onLine: false };
+        queueEntries(queuedFixturesBulk([{ id: 'p-1' }, { id: 'p-2' }]));
+        expect(await pushFixturesUpdate(['p-1', 'p-2', 'p-3'], updates)).toEqual({ success: true, queued: true });
+        const [creation, edit] = remainingQueue();
+        expect(creation.data).toEqual([{ id: 'p-1', ...updates }, { id: 'p-2', ...updates }]);
+        expect(edit).toMatchObject({ action: 'bulk_update', data: { ids: ['p-3'], updates } });
     });
 });
 

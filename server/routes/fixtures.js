@@ -8,7 +8,7 @@ import { requireAuth, requireTeamAccess, getTeamRole, roleSatisfies } from '../m
 import { toDateOnly } from '../date.js';
 import { broadcast } from '../live.js';
 import { inBackground } from '../push.js';
-import { notifyEventChange } from '../reminders.js';
+import { notifyEventChange, notifyEventChanges } from '../reminders.js';
 
 const router = Router();
 
@@ -197,6 +197,140 @@ router.post('/api/teams/:teamId/fixtures/bulk', requireTeamAccess('coach'), asyn
     }
 });
 
+/** The SET clauses and their values, numbered from $1, for a partial edit; or an error. */
+function fixtureChanges(updates) {
+    const setClauses = [];
+    const values = [];
+    let paramIndex = 1;
+
+    if (updates.opponent !== undefined) {
+        if (!updates.opponent || typeof updates.opponent !== 'string' || updates.opponent.trim().length === 0 || updates.opponent.length > 255) {
+            return { error: 'Opponent name is required and must be under 255 characters' };
+        }
+        setClauses.push(`opponent = $${paramIndex++}`);
+        values.push(updates.opponent.trim());
+    }
+
+    if (updates.gameDate !== undefined) {
+        if (!updates.gameDate || typeof updates.gameDate !== 'string' || Number.isNaN(Date.parse(updates.gameDate))) {
+            return { error: 'Game date must be a valid date' };
+        }
+        setClauses.push(`game_date = $${paramIndex++}`);
+        values.push(updates.gameDate);
+    }
+
+    if (updates.gameTime !== undefined) {
+        setClauses.push(`game_time = $${paramIndex++}`);
+        values.push(updates.gameTime || '');
+    }
+
+    if (updates.endTime !== undefined) {
+        setClauses.push(`end_time = $${paramIndex++}`);
+        values.push(updates.endTime || '');
+    }
+
+    if (updates.location !== undefined) {
+        setClauses.push(`location = $${paramIndex++}`);
+        values.push(updates.location || '');
+    }
+
+    if (updates.homeAway !== undefined) {
+        if (!['home', 'away'].includes(updates.homeAway)) {
+            return { error: 'Home/away must be either "home" or "away"' };
+        }
+        setClauses.push(`home_away = $${paramIndex++}`);
+        values.push(updates.homeAway);
+    }
+
+    if (updates.jerseyColor !== undefined) {
+        setClauses.push(`jersey_color = $${paramIndex++}`);
+        values.push(updates.jerseyColor || '');
+    }
+
+    if (updates.snackParent !== undefined) {
+        // Someone else's name here ends the claim of whoever signed up
+        setClauses.push(`snack_user_id = CASE WHEN COALESCE(snack_parent, '') = $${paramIndex} THEN snack_user_id END`);
+        setClauses.push(`snack_parent = $${paramIndex++}`);
+        values.push(updates.snackParent || '');
+    }
+
+    if (updates.fruitParent !== undefined) {
+        setClauses.push(`fruit_user_id = CASE WHEN COALESCE(fruit_parent, '') = $${paramIndex} THEN fruit_user_id END`);
+        setClauses.push(`fruit_parent = $${paramIndex++}`);
+        values.push(updates.fruitParent || '');
+    }
+
+    if (updates.refereeDuty !== undefined) {
+        setClauses.push(`referee_duty = $${paramIndex++}`);
+        values.push(updates.refereeDuty || '');
+    }
+
+    if (updates.fieldSetup !== undefined) {
+        setClauses.push(`field_setup = $${paramIndex++}`);
+        values.push(updates.fieldSetup || '');
+    }
+
+    if (updates.status !== undefined) {
+        if (!['upcoming', 'completed', 'canceled'].includes(updates.status)) {
+            return { error: 'Status must be "upcoming", "completed", or "canceled"' };
+        }
+        setClauses.push(`status = $${paramIndex++}`);
+        values.push(updates.status);
+    }
+
+    if (updates.notes !== undefined) {
+        setClauses.push(`notes = $${paramIndex++}`);
+        values.push(updates.notes || '');
+    }
+
+    if (updates.gameId !== undefined) {
+        setClauses.push(`game_id = $${paramIndex++}`);
+        values.push(updates.gameId || null);
+    }
+
+    return { setClauses, values };
+}
+
+/** What several events can be given at once. Not a date: each has its own. */
+const SHARED_FIELDS = ['gameTime', 'endTime', 'location', 'notes', 'status'];
+
+// Make the same change to several events, as one write and one notification
+router.put('/api/teams/:teamId/fixtures', requireTeamAccess('coach'), async (req, res) => {
+    const { ids, updates } = req.body;
+    const { teamId } = req.params;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BULK_FIXTURES || ids.some(id => typeof id !== 'string')) {
+        return res.status(400).json({ success: false, error: `ids must list 1 to ${MAX_BULK_FIXTURES} events` });
+    }
+    const fields = updates && typeof updates === 'object' ? Object.keys(updates) : [];
+    if (fields.length === 0 || fields.some(f => !SHARED_FIELDS.includes(f) || typeof updates[f] !== 'string')) {
+        return res.status(400).json({ success: false, error: `updates may hold only ${SHARED_FIELDS.join(', ')}, as text` });
+    }
+    const { error, setClauses, values } = fixtureChanges(updates);
+    if (error) {
+        return res.status(400).json({ success: false, error });
+    }
+
+    try {
+        // As text, so an id a device made up matches nothing rather than failing the rest
+        const where = n => `team_id = $${n} AND id::text = ANY($${n + 1}::text[])`;
+        const before = await pool.query(`SELECT * FROM fixtures WHERE ${where(1)}`, [teamId, ids]);
+        const { rows } = await pool.query(
+            `UPDATE fixtures SET ${setClauses.join(', ')} WHERE ${where(values.length + 1)} RETURNING *`,
+            [...values, teamId, ids]
+        );
+        const beforeById = new Map(before.rows.map(row => [row.id, row]));
+        broadcast(teamId, 'schedule');
+        inBackground(notifyEventChanges(
+            rows.filter(row => beforeById.has(row.id)).map(row => [beforeById.get(row.id), row]),
+            req.user.id
+        ));
+        res.json({ success: true, data: rows.map(mapFixture) });
+    } catch (err) {
+        console.error('Bulk update fixtures error:', err);
+        res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+});
+
 // Update a fixture
 router.put('/api/fixtures/:id', requireAuth, async (req, res) => {
     try {
@@ -216,100 +350,15 @@ router.put('/api/fixtures/:id', requireAuth, async (req, res) => {
             return res.status(403).json({ success: false, error: 'Insufficient permissions' });
         }
 
-        const updates = req.body;
-        const setClauses = [];
-        const values = [];
-        let paramIndex = 1;
-
-        if (updates.opponent !== undefined) {
-            if (!updates.opponent || typeof updates.opponent !== 'string' || updates.opponent.trim().length === 0 || updates.opponent.length > 255) {
-                return res.status(400).json({ success: false, error: 'Opponent name is required and must be under 255 characters' });
-            }
-            setClauses.push(`opponent = $${paramIndex++}`);
-            values.push(updates.opponent.trim());
-        }
-
-        if (updates.gameDate !== undefined) {
-            if (!updates.gameDate || typeof updates.gameDate !== 'string' || Number.isNaN(Date.parse(updates.gameDate))) {
-                return res.status(400).json({ success: false, error: 'Game date must be a valid date' });
-            }
-            setClauses.push(`game_date = $${paramIndex++}`);
-            values.push(updates.gameDate);
-        }
-
-        if (updates.gameTime !== undefined) {
-            setClauses.push(`game_time = $${paramIndex++}`);
-            values.push(updates.gameTime || '');
-        }
-
-        if (updates.endTime !== undefined) {
-            setClauses.push(`end_time = $${paramIndex++}`);
-            values.push(updates.endTime || '');
-        }
-
-        if (updates.location !== undefined) {
-            setClauses.push(`location = $${paramIndex++}`);
-            values.push(updates.location || '');
-        }
-
-        if (updates.homeAway !== undefined) {
-            if (!['home', 'away'].includes(updates.homeAway)) {
-                return res.status(400).json({ success: false, error: 'Home/away must be either "home" or "away"' });
-            }
-            setClauses.push(`home_away = $${paramIndex++}`);
-            values.push(updates.homeAway);
-        }
-
-        if (updates.jerseyColor !== undefined) {
-            setClauses.push(`jersey_color = $${paramIndex++}`);
-            values.push(updates.jerseyColor || '');
-        }
-
-        if (updates.snackParent !== undefined) {
-            // Someone else's name here ends the claim of whoever signed up
-            setClauses.push(`snack_user_id = CASE WHEN COALESCE(snack_parent, '') = $${paramIndex} THEN snack_user_id END`);
-            setClauses.push(`snack_parent = $${paramIndex++}`);
-            values.push(updates.snackParent || '');
-        }
-
-        if (updates.fruitParent !== undefined) {
-            setClauses.push(`fruit_user_id = CASE WHEN COALESCE(fruit_parent, '') = $${paramIndex} THEN fruit_user_id END`);
-            setClauses.push(`fruit_parent = $${paramIndex++}`);
-            values.push(updates.fruitParent || '');
-        }
-
-        if (updates.refereeDuty !== undefined) {
-            setClauses.push(`referee_duty = $${paramIndex++}`);
-            values.push(updates.refereeDuty || '');
-        }
-
-        if (updates.fieldSetup !== undefined) {
-            setClauses.push(`field_setup = $${paramIndex++}`);
-            values.push(updates.fieldSetup || '');
-        }
-
-        if (updates.status !== undefined) {
-            if (!['upcoming', 'completed', 'canceled'].includes(updates.status)) {
-                return res.status(400).json({ success: false, error: 'Status must be "upcoming", "completed", or "canceled"' });
-            }
-            setClauses.push(`status = $${paramIndex++}`);
-            values.push(updates.status);
-        }
-
-        if (updates.notes !== undefined) {
-            setClauses.push(`notes = $${paramIndex++}`);
-            values.push(updates.notes || '');
-        }
-
-        if (updates.gameId !== undefined) {
-            setClauses.push(`game_id = $${paramIndex++}`);
-            values.push(updates.gameId || null);
+        const { error, setClauses, values } = fixtureChanges(req.body);
+        if (error) {
+            return res.status(400).json({ success: false, error });
         }
 
         if (setClauses.length > 0) {
             values.push(req.params.id);
             const result = await pool.query(
-                `UPDATE fixtures SET ${setClauses.join(', ')} WHERE id = $${paramIndex} RETURNING *`,
+                `UPDATE fixtures SET ${setClauses.join(', ')} WHERE id = $${values.length} RETURNING *`,
                 values
             );
             const [updated] = result.rows;

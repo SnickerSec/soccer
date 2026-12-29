@@ -20,12 +20,16 @@ const blank = (last) => ({
   notes: '',
 });
 
-/** Adds a practice, or a season of them on chosen weekdays; edits, cancels or deletes one. */
-export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, onClose, onSave, onCancelPractice, onDelete }) {
+const NONE = [];
+
+/** Adds a practice, or a season of them on chosen weekdays; edits, cancels
+ * or deletes one, alone or with the `later` ones of its set. */
+export function PracticeModal({ isOpen, practice, lastPractice, later = NONE, onClose, onSave, onCancelPractice, onDelete }) {
   const [form, setForm] = useState(() => blank());
   const [until, setUntil] = useState('');
   // Null until a day is tapped: the date's own weekday, whatever the date becomes
   const [pickedDays, setPickedDays] = useState(null);
+  const [andLater, setAndLater] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -35,6 +39,7 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
       : blank(lastPractice));
     setUntil('');
     setPickedDays(null);
+    setAndLater(false);
     setDeleting(false);
     // Only what it opened with: lastPractice moves as practices are added
   }, [isOpen, practice]);
@@ -49,12 +54,17 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
   const noDates = Boolean(!practice && form.gameDate && dates.length === 0);
   const toggleDay = (day) => setPickedDays(days.includes(day) ? days.filter((d) => d !== day) : [...days, day]);
   const canceled = practice?.status === 'canceled';
+  // Each practice has its own date, so a new one can only be for this one
+  const newDate = Boolean(practice) && form.gameDate !== practice.gameDate;
+  const withLater = andLater && !newDate ? later : NONE;
+  // Leaves out those already called off, or already on
+  const toCancel = practice ? [practice, ...withLater.filter((p) => (p.status === 'canceled') === canceled)] : NONE;
   const badEnd = Boolean(form.endTime && form.gameTime && form.endTime <= form.gameTime);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (badEnd || noDates) return;
-    onSave({ ...form, location: form.location.trim(), notes: form.notes.trim() }, dates);
+    onSave({ ...form, location: form.location.trim(), notes: form.notes.trim() }, dates, withLater);
     onClose();
   };
 
@@ -71,6 +81,28 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
                 <Label htmlFor="practice-gameDate">{practice ? 'Date' : 'Start date'}</Label>
                 <Input type="date" required {...field('gameDate')} />
               </div>
+              {later.length > 0 && (
+                <fieldset className="space-y-1">
+                  <legend className="text-sm font-medium leading-none">Change</legend>
+                  {[
+                    { value: false, label: 'Only this practice' },
+                    { value: true, label: `This and ${later.length} later` },
+                  ].map(({ value, label }) => (
+                    <label key={label} className={cn('flex min-h-11 items-center gap-2 text-sm', value && newDate && 'text-muted-foreground')}>
+                      <input
+                        type="radio"
+                        name="practice-scope"
+                        className="h-4 w-4 accent-primary"
+                        checked={(withLater.length > 0) === value}
+                        disabled={value && newDate}
+                        onChange={() => setAndLater(value)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                  {newDate && <p className="text-xs text-muted-foreground">A new date is for this practice only.</p>}
+                </fieldset>
+              )}
               {!practice && (
                 <div className="space-y-1.5" role="group" aria-labelledby="practice-days-label">
                   <p id="practice-days-label" className="text-sm font-medium leading-none">Days</p>
@@ -141,9 +173,11 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
                     type="button"
                     variant="outline"
                     className="w-full"
-                    onClick={() => { onCancelPractice(practice, !canceled); onClose(); }}
+                    onClick={() => { onCancelPractice(toCancel, !canceled); onClose(); }}
                   >
-                    {canceled ? 'Put this practice back on' : 'Cancel this practice'}
+                    {toCancel.length > 1
+                      ? (canceled ? `Put this and ${toCancel.length - 1} later back on` : `Cancel this and ${toCancel.length - 1} later`)
+                      : (canceled ? 'Put this practice back on' : 'Cancel this practice')}
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     Families are notified when a practice is canceled. Deleting one tells nobody.
@@ -153,7 +187,7 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
                       type="button"
                       variant="ghost"
                       className="w-full text-destructive dark:text-red-400"
-                      onClick={() => (laterCount > 0 ? setDeleting(true) : onDelete(practice, false))}
+                      onClick={() => (later.length > 0 ? setDeleting(true) : onDelete(practice, false))}
                     >
                       Delete
                     </Button>
@@ -163,7 +197,7 @@ export function PracticeModal({ isOpen, practice, lastPractice, laterCount = 0, 
                         Delete only this one
                       </Button>
                       <Button type="button" variant="destructive" onClick={() => onDelete(practice, true)}>
-                        Delete this and {laterCount} later
+                        Delete this and {later.length} later
                       </Button>
                     </div>
                   )}

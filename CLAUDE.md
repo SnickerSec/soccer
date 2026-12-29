@@ -259,6 +259,12 @@ the queue and the pull for nothing. App splits the list into `matches` and
 `practices`; anything about matches (volunteer stats, the import, the CSV) is
 given `matches`, and replacing a schedule by import leaves practices alone.
 
+Practices added together share a `series_id`. Changing one and the later ones is
+`PUT /api/teams/:teamId/fixtures` with the ids and the changed fields: one
+request, one queue entry (`bulk_update`) and one notification, where a PUT each
+would ring every phone once per practice. It takes no date, since each has its
+own.
+
 The family link is one per team and reusable, unlike a coach invite, which the
 first person to open it spends. Opening it again as a member changes nothing, so
 a coach who taps it stays a coach.
