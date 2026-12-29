@@ -42,6 +42,11 @@ router.post('/api/teams', requireAuth, async (req, res) => {
     try {
         const { name, ageDivision } = req.body;
 
+        // A guest has nothing to sign back in with, and a team needs its owner
+        if (req.user.is_guest) {
+            return res.status(403).json({ success: false, error: 'To create a team, sign out and sign in with Google' });
+        }
+
         if (!name || typeof name !== 'string' || name.trim().length === 0 || name.length > 255) {
             return res.status(400).json({ success: false, error: 'Team name is required and must be under 255 characters' });
         }
@@ -109,7 +114,7 @@ router.get('/api/teams/:teamId/members', requireTeamAccess('viewer'), async (req
     try {
         const result = await pool.query(
             `SELECT tm.id, tm.role, tm.joined_at,
-                    p.id as user_id, p.email, p.display_name, p.avatar_url
+                    p.id as user_id, p.email, p.display_name, p.avatar_url, p.is_guest
              FROM team_members tm
              LEFT JOIN profiles p ON p.id = tm.user_id
              WHERE tm.team_id = $1 AND tm.joined_at IS NOT NULL
@@ -124,7 +129,8 @@ router.get('/api/teams/:teamId/members', requireTeamAccess('viewer'), async (req
             userId: m.user_id,
             email: m.email,
             displayName: m.display_name,
-            avatarUrl: m.avatar_url
+            avatarUrl: m.avatar_url,
+            isGuest: Boolean(m.is_guest)
         }));
 
         res.json({ success: true, data: members });

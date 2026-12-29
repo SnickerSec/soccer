@@ -219,11 +219,13 @@ export function TeamModal({
     toast.error('Could not copy the link. It is selected, so you can copy it yourself.');
   };
 
-  const handleRemoveMember = (memberId) => {
+  const handleRemoveMember = ({ id: memberId, role }) => {
     if (!selectedTeam) return;
     setConfirmDialog({
       title: 'Remove Member?',
-      description: 'Are you sure you want to remove this member from the team?',
+      description: role === 'family'
+        ? 'They can join again if they still have the family link. To stop that, reset the link in Team, then Settings.'
+        : 'Are you sure you want to remove this member from the team?',
       confirmText: 'Remove Member',
       onConfirm: async () => {
         try {
@@ -465,7 +467,7 @@ export function TeamModal({
                             {member.displayName || member.email}
                           </p>
                           <p className="text-[10px] text-muted-foreground capitalize">
-                            {member.role}
+                            {member.role}{member.isGuest && ', joined by name'}
                           </p>
                         </div>
                       </div>
@@ -475,7 +477,7 @@ export function TeamModal({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleRemoveMember(member.id)}
+                          onClick={() => handleRemoveMember(member)}
                           className="h-6 w-6 text-muted-foreground hover:text-destructive"
                           title="Remove member"
                         >

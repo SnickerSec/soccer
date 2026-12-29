@@ -202,3 +202,87 @@ test('an invitation opened signed out survives the trip to Google and back', asy
     await expect(page.getByRole('navigation', { name: 'Team' })).toBeVisible();
     expect(accepted).toBe(1);
 });
+
+test.describe('without a Google account', () => {
+    /** Signed out until a name or a code is accepted. */
+    async function visit(page, path, { role = 'family', guest = false } = {}) {
+        const state = { guest, posts: [], loggedOut: 0 };
+        await page.route('**/api/**', (route) => {
+            const req = route.request();
+            const url = new URL(req.url()).pathname;
+            const ok = (data) => route.fulfill({ json: { success: true, data } });
+            const no = (status, error) => route.fulfill({ status, json: { success: false, error } });
+            if (url.endsWith('/csrf-token')) return route.fulfill({ json: { token: 't' } });
+            if (url.endsWith('/auth/me')) return ok(state.guest ? { id: 'me', displayName: 'Kim', isGuest: true } : null);
+            if (url.endsWith('/auth/logout')) { state.loggedOut++; state.guest = false; return ok(null); }
+            if (url.endsWith('/join') || url.endsWith('/redeem')) {
+                state.posts.push(req.postDataJSON());
+                if (state.posts.length === 1) return no(409, 'Try something else');
+                state.guest = true;
+                return ok({ teamId: TEAM });
+            }
+            if (url.endsWith('/guest/code')) return ok({ code: 'ABCD2345', minutes: 30 });
+            if (url.endsWith('/invites/abc')) return ok({ teamName: 'Tigers', role });
+            if (url.endsWith('/api/teams')) return ok(state.guest ? [{ id: TEAM, name: 'Tigers', role: 'family' }] : []);
+            if (url.endsWith('/hub')) return ok({ unread: 0, timezone: 'UTC', remindersEnabled: true, familyLabel: 'Kim', notifyChat: true, notifySchedule: true });
+            if (url.endsWith('/stream')) return route.fulfill({ status: 204 });
+            if (/\/(players|games|settings)$/.test(url) && url.includes('/teams/')) return no(403, 'Insufficient permissions');
+            if (/\/(fixtures|messages)$/.test(url)) return ok([]);
+            return ok(null);
+        });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(path);
+        return state;
+    }
+
+    test('a name is enough to join, and a refusal keeps what was typed', async ({ page }) => {
+        const state = await visit(page, '/?invite=abc');
+        await expect(page.getByRole('button', { name: 'Join with Google' })).toBeVisible();
+        await page.getByLabel('Your name').fill('Kim');
+        await page.getByRole('button', { name: 'Join', exact: true }).click();
+        await expect(page.getByRole('alert')).toContainText('Try something else');
+        await expect(page.getByLabel('Your name')).toHaveValue('Kim');
+        await page.getByRole('button', { name: 'Join', exact: true }).click();
+        await expect(nav(page, 'Chat')).toBeVisible();
+        expect(state.posts).toEqual([{ name: 'Kim' }, { name: 'Kim' }]);
+        expect(new URL(page.url()).search).toBe('');
+    });
+
+    test('a coach invitation offers Google alone, even to someone in by name', async ({ page }) => {
+        await visit(page, '/?invite=abc', { role: 'coach', guest: true });
+        await expect(page.getByRole('button', { name: 'Join with Google' })).toBeVisible();
+        await expect(page.getByLabel('Your name')).toHaveCount(0);
+    });
+
+    test('a code is given in Settings, and signing out warns first', async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'iPhone' }));
+        const state = await visit(page, '/', { guest: true });
+        await nav(page, 'Settings').click();
+        // One button even on an iPhone, since a second code cancels the first
+        await expect(page.getByRole('button', { name: 'Get a code' })).toHaveCount(1);
+        await page.locator('#guestCodeCard').getByRole('button', { name: 'Get a code' }).click();
+        await expect(page.locator('.guest-code')).toHaveText('ABCD-2345');
+        await page.locator('#accountTrigger').click();
+        await expect(page.locator('#accountEmail')).toHaveText('Joined by name');
+        await page.locator('#signOutBtn').click();
+        await expect(page.locator('#confirmDialog')).toContainText('join again');
+        expect(state.loggedOut).toBe(0);
+        await page.locator('#confirmDialog').getByRole('button', { name: 'Sign out' }).click();
+        await expect.poll(() => state.loggedOut).toBe(1);
+    });
+
+    test('an iPhone\'s installed app opens where the code goes', async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'standalone', { value: true });
+            Object.defineProperty(navigator, 'userAgent', { value: 'iPhone' });
+        });
+        const state = await visit(page, '/');
+        await page.getByRole('button', { name: 'I have a code' }).click();
+        await page.getByLabel('Your code').fill('abcd-2345');
+        await page.getByRole('button', { name: 'Open', exact: true }).click();
+        await expect(page.getByRole('alert')).toContainText('Try something else');
+        await page.getByRole('button', { name: 'Open', exact: true }).click();
+        await expect(nav(page, 'Chat')).toBeVisible();
+        expect(state.posts).toEqual([{ code: 'abcd-2345' }, { code: 'abcd-2345' }]);
+    });
+});

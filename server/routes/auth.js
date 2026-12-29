@@ -45,6 +45,7 @@ router.get('/api/auth/me', (req, res) => {
             email: req.user.email,
             displayName: req.user.display_name,
             avatarUrl: req.user.avatar_url,
+            isGuest: Boolean(req.user.is_guest),
             createdAt: req.user.created_at
         }
     });

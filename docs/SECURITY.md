@@ -27,6 +27,14 @@ The lineup generator itself always runs in the browser, in a Web Worker.
 - Sessions are server-side, stored in PostgreSQL through `connect-pg-simple`.
 - The session cookie is `httpOnly`, `sameSite=lax`, and `secure` when
   `NODE_ENV=production`, with a 7-day lifetime.
+- **Guests** join by the family link with a name and no account
+  (`server/guests.js`). Their session lasts 400 days, since it is all they have.
+  They only ever hold the `family` role: coach and viewer invitations and team
+  creation refuse them. Names are unverified, so one already used on the team is
+  refused, and the owner's member list marks them.
+- A guest moves to another device with a one-time code: 8 characters from a
+  30-letter alphabet, 30 minutes, stored hashed, 20 tries per address per 15
+  minutes. Google accounts cannot issue one.
 - `SESSION_SECRET` **must** be set in production. The server logs a warning and
   falls back to a known development value if it is missing, which would make
   sessions forgeable.
@@ -101,7 +109,8 @@ text files.
 - **No encryption at rest guarantee.** Whether the database encrypts at rest
   depends on the hosting provider, not on this code.
 - **No account deletion endpoint.** Deleting a team removes its data, but a
-  profile row persists after sign-out.
+  profile row persists after sign-out. A guest's is deleted once they are on no
+  team.
 
 ## Dependencies and verification
 

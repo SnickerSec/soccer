@@ -15,7 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { syncStatusPresentation } from '@/modules/account-menu';
 import { UnreadBadge } from '@/components/hub/TeamHub';
 import { useInstall } from '@/hooks/useInstall';
-import { APPLE_STEPS, INSTALL_STATE, promptInstall } from '@/modules/install';
+import { INSTALL_STATE, appleSteps, promptInstall } from '@/modules/install';
 import { toast } from 'sonner';
 
 export function Header({
@@ -86,7 +86,7 @@ export function Header({
 
   const handleInstallClick = () => {
     if (installState === INSTALL_STATE.APPLE) {
-      toast.info('Install Shinguard as an app', { description: APPLE_STEPS, duration: 20000 });
+      toast.info('Install Shinguard as an app', { description: appleSteps(currentUser?.isGuest), duration: 20000 });
     } else {
       promptInstall();
     }
@@ -280,7 +280,7 @@ export function Header({
                     {currentUser?.displayName || 'Coach'}
                   </p>
                   <p className="text-xs leading-none text-muted-foreground truncate" id="accountEmail">
-                    {currentUser?.email || ''}
+                    {currentUser?.isGuest ? 'Joined by name' : currentUser?.email || ''}
                   </p>
                 </div>
 

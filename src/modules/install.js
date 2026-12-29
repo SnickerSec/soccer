@@ -18,7 +18,9 @@ export const INSTALL_STATE = {
     UNAVAILABLE: 'unavailable'
 };
 
-export const APPLE_STEPS = 'Tap Share (it may be under the ••• button), then Add to Home Screen. Open Shinguard from there and sign in.';
+/** The installed app starts signed out, even when Safari is signed in. */
+export const appleSteps = (isGuest) => 'Tap Share (it may be under the ••• button), then Add to Home Screen. '
+    + (isGuest ? 'Open Shinguard from there and enter your code.' : 'Open Shinguard from there and sign in.');
 
 const DISMISSED_KEY = 'shinguard_install_dismissed';
 

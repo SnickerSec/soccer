@@ -33,11 +33,13 @@ export async function signOut() {
         new Promise(resolve => { setTimeout(resolve, 2000); })
     ]);
 
+    const wasGuest = currentUser?.isGuest;
     currentUser = null;
     clearUserCache();
     // The cached roster and season history belong to the account being signed
     // out of; leaving them would show them to whoever loads the page next.
-    clearTeamScopedData();
+    // A guest never has any: a roster here is one kept on this device alone.
+    if (!wasGuest) clearTeamScopedData();
 
     try {
         await api.post('/api/auth/logout');
@@ -66,6 +68,7 @@ export async function getCurrentUser() {
             email: user.email,
             displayName: user.displayName || user.email?.split('@')[0],
             avatarUrl: user.avatarUrl,
+            isGuest: Boolean(user.isGuest),
             createdAt: user.createdAt
         };
         return currentUser;

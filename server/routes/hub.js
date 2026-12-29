@@ -12,6 +12,7 @@ import { requireAuth, requireTeamAccess, roleSatisfies } from '../middleware.js'
 import { broadcast, openStream } from '../live.js';
 import { getPushKeys, inBackground, isPushEndpoint, notifyTeam } from '../push.js';
 import { isTimezone } from '../event-time.js';
+import { cleanName, isNameTaken } from '../guests.js';
 
 const router = Router();
 
@@ -103,6 +104,15 @@ router.put('/api/teams/:teamId/hub/me', requireTeamAccess('family'), async (req,
     }
 
     try {
+        // For a guest it is the only name they have, in chat as well
+        if (req.user.is_guest && familyLabel !== undefined) {
+            const name = cleanName(familyLabel);
+            if (!name) return res.status(400).json({ success: false, error: 'Enter a name' });
+            if (await isNameTaken(pool, req.params.teamId, name, req.user.id)) {
+                return res.status(409).json({ success: false, error: 'Someone on the team already uses that name' });
+            }
+            await pool.query('UPDATE profiles SET display_name = $2 WHERE id = $1', [req.user.id, name]);
+        }
         await pool.query(
             `UPDATE team_members
              SET family_label = COALESCE($3, family_label),

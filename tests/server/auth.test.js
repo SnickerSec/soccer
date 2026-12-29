@@ -77,6 +77,7 @@ describe('GET /api/auth/me', () => {
                 email: 'coach@example.com',
                 displayName: 'Coach Sarah',
                 avatarUrl: 'https://example.com/avatar.jpg',
+                isGuest: false,
                 createdAt: '2026-08-30T10:00:00Z'
             }
         });

@@ -7,6 +7,10 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { GuestCodeForm } from '@/components/hub/GuestCode';
+import { joinByName } from '@/modules/guest';
 import { getInviteInfo, acceptInvite } from '@/modules/team-manager';
 import { toast } from 'sonner';
 
@@ -16,10 +20,12 @@ const ROLE_NAMES = { family: 'Family', coach: 'Coach', viewer: 'Viewer' };
  * `autoAccept` is for someone back from signing in, which they did by pressing
  * Join: asking them to press it again would read as the first one failing.
  */
-export function InviteModal({ isOpen, token, signedIn, autoAccept, onSignIn, onClose, onInviteAccepted }) {
+export function InviteModal({ isOpen, token, user, autoAccept, onSignIn, onClose, onInviteAccepted }) {
   const [inviteData, setInviteData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAccepting, setIsAccepting] = useState(false);
+  // A coach's invitation needs a Google account, even from someone in by name
+  const signedIn = Boolean(user) && !(user.isGuest && inviteData && inviteData.role !== 'family');
 
   useEffect(() => {
     if (isOpen && token) {
@@ -106,6 +112,8 @@ export function InviteModal({ isOpen, token, signedIn, autoAccept, onSignIn, onC
               )}
             </div>
 
+            {inviteData.role === 'family' && !signedIn && <JoinByName token={token} />}
+
             <DialogFooter className="pt-2">
               <Button
                 type="button"
@@ -121,6 +129,7 @@ export function InviteModal({ isOpen, token, signedIn, autoAccept, onSignIn, onC
                 type="button"
                 size="sm"
                 id="acceptInvite"
+                variant={inviteData.role === 'family' && !signedIn ? 'outline' : 'default'}
                 onClick={handleAccept}
                 disabled={isAccepting}
                 className="text-xs"
@@ -132,5 +141,50 @@ export function InviteModal({ isOpen, token, signedIn, autoAccept, onSignIn, onC
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** For a parent with no Google account, or who would rather not use it. */
+function JoinByName({ token }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [hasCode, setHasCode] = useState(false);
+
+  if (hasCode) return <GuestCodeForm id="inviteGuestCode" />;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const res = await joinByName(token, name);
+    if (res.success) return;
+    setBusy(false);
+    setError(res.error || 'Could not join. Try again.');
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-1.5">
+      <Label htmlFor="guestName" className="text-sm font-semibold">Your name</Label>
+      <p className="text-xs text-muted-foreground">
+        No account needed. The team sees this in chat and on the snack list.
+      </p>
+      <div className="flex gap-2">
+        <Input
+          id="guestName"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g., Kim (Mia's mom)"
+          maxLength={60}
+          autoComplete="name"
+          required
+        />
+        <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Joining…' : 'Join'}</Button>
+      </div>
+      {error && <p className="text-sm text-destructive dark:text-red-400" role="alert">{error}</p>}
+      <Button type="button" variant="link" className="h-auto px-0 text-xs" onClick={() => setHasCode(true)}>
+        Already joined on another device?
+      </Button>
+    </form>
   );
 }

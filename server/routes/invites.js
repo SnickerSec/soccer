@@ -99,17 +99,23 @@ router.post('/api/invites/:token/accept', requireAuth, async (req, res) => {
                 // They start with the chat read up to now, rather than with a
                 // season of unread messages.
                 await client.query(
-                    `INSERT INTO team_members (team_id, user_id, role, joined_at, last_read_message_id)
-                     VALUES ($1, $2, 'family', NOW(),
+                    `INSERT INTO team_members (team_id, user_id, role, joined_at, family_label, last_read_message_id)
+                     VALUES ($1, $2, 'family', NOW(), $3,
                              (SELECT COALESCE(MAX(id), 0) FROM team_messages WHERE team_id = $1))
                      ON CONFLICT (team_id, user_id) DO NOTHING`,
-                    [family.team_id, req.user.id]
+                    [family.team_id, req.user.id, req.user.is_guest ? req.user.display_name : null]
                 );
                 await client.query('COMMIT');
                 return res.json({ success: true, data: { teamId: family.team_id } });
             }
             await client.query('ROLLBACK');
             return res.json({ success: false, error: 'Invalid or expired invite' });
+        }
+
+        // These roles read ratings and evaluations, so they need a known person
+        if (req.user.is_guest) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ success: false, error: 'This invitation needs a Google sign-in' });
         }
 
         const { id: memberId, team_id: teamId } = inviteResult.rows[0];

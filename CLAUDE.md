@@ -117,7 +117,8 @@ are copied into the build as-is.
 │       ├── settings.js         # User settings (/api/settings/*)
 │       ├── invites.js          # Team invitations (/api/invites/*)
 │       ├── fixtures.js         # Matches, practices and snack sign-ups
-│       └── hub.js              # Chat, notifications, the family link
+│       ├── hub.js              # Chat, notifications, the family link
+│       └── guests.js           # Joining by name, and codes for another device
 ├── index.html          # Vite entry point
 ├── src/                # React frontend
 │   ├── main.jsx        # Mounts App
@@ -261,6 +262,24 @@ given `matches`, and replacing a schedule by import leaves practices alone.
 The family link is one per team and reusable, unlike a coach invite, which the
 first person to open it spends. Opening it again as a member changes nothing, so
 a coach who taps it stays a coach.
+
+### Guests
+
+A parent can join by the family link with a name and no Google account. They are
+a `profiles` row with `is_guest` and no e-mail, so membership checks need know
+nothing about them. The session is all they have, so it lasts 400 days, set in
+`signInGuest` after `req.login`, which replaces the session.
+
+An iPhone's installed app does not share Safari's cookies, and notifications
+only work there. That is what the one-time code is for: Settings shows it, "I
+have a code" on the Team tab takes it, and an installed iPhone app with nothing
+in it opens on that tab. Google accounts get no code; it would be a weaker way
+into a coach's account.
+
+Guests are held to `family`. Accepting a coach or viewer invite and creating a
+team both answer 403. Names are checked against the team's, since nothing else
+stops somebody posting as the coach. `pruneTeamlessGuests` deletes a guest once
+they are on no team.
 
 ### Reminders and notifications
 

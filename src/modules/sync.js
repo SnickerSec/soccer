@@ -1362,7 +1362,8 @@ function followUp(entityType, action, data, { teamId }) {
  */
 async function migrateLocalDataToCloud() {
     const user = await getCurrentUser();
-    if (!user) return;
+    // A guest cannot own a team to put it in. It stays here for a Google sign-in.
+    if (!user || user.isGuest) return;
 
     const localPlayers = safeParseJSON(safeGetFromStorage('ayso_players'), []);
     const localGames = safeParseJSON(safeGetFromStorage('ayso_lineup_history'), []);

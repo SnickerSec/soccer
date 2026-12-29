@@ -97,7 +97,7 @@ export function HubEvents({ hub, user, team, ageDivision }) {
       </div>
 
       {/* One request at a time, or the events start halfway down a phone */}
-      {offerInstall ? <InstallCard dismissible /> : <NotificationsCard dismissible />}
+      {offerInstall ? <InstallCard dismissible isGuest={user.isGuest} /> : <NotificationsCard dismissible />}
 
       {events.length === 0 && (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">

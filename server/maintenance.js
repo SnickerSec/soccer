@@ -29,6 +29,25 @@ export async function pruneExpiredInvites(db) {
 }
 
 /**
+ * Deletes guests who are on no team any more: removed, left, or the team was
+ * deleted. Nobody can sign back in as one, and a name is all they are.
+ */
+export async function pruneTeamlessGuests(db) {
+    const result = await db.query(
+        `DELETE FROM profiles p
+         WHERE p.is_guest
+           AND p.created_at < NOW() - INTERVAL '1 day'
+           AND NOT EXISTS (SELECT 1 FROM team_members tm WHERE tm.user_id = p.id)`
+    );
+    return result.rowCount;
+}
+
+const TASKS = [
+    { prune: pruneExpiredInvites, what: 'expired invite' },
+    { prune: pruneTeamlessGuests, what: 'teamless guest' }
+];
+
+/**
  * Runs the housekeeping now and then every `intervalMs`. The timer is unref'd
  * so it never holds the process open, and a failed run is logged rather than
  * thrown: tidying up must not be able to take the server down.
@@ -37,11 +56,13 @@ export async function pruneExpiredInvites(db) {
  */
 export function scheduleMaintenance(db, { intervalMs = SIX_HOURS, log = console } = {}) {
     const run = async () => {
-        try {
-            const removed = await pruneExpiredInvites(db);
-            if (removed > 0) log.log(`Maintenance: removed ${removed} expired invite(s)`);
-        } catch (error) {
-            log.error('Maintenance: pruning expired invites failed:', error.message);
+        for (const { prune, what } of TASKS) {
+            try {
+                const removed = await prune(db);
+                if (removed > 0) log.log(`Maintenance: removed ${removed} ${what}(s)`);
+            } catch (error) {
+                log.error(`Maintenance: pruning ${what}s failed:`, error.message);
+            }
         }
     };
 

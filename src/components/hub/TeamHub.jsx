@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CalendarDays, MessageCircle, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { HubEvents } from './HubEvents';
 import { HubChat } from './HubChat';
 import { HubSettings } from './HubSettings';
+import { GuestCodeForm } from './GuestCode';
 
 const VIEWS = [
   { id: 'events', label: 'Events', Icon: CalendarDays },
@@ -29,6 +30,8 @@ export function TeamHub({
   onSignIn,
   onCreateTeam,
 }) {
+  const [hasCode, setHasCode] = useState(false);
+
   if (!user || !team) {
     return (
       <Card className="mx-auto max-w-md space-y-3 border-dashed p-8 text-center" id="hubEmpty">
@@ -41,6 +44,9 @@ export function TeamHub({
         <Button onClick={user ? onCreateTeam : onSignIn}>
           {user ? 'Create a team' : 'Sign in to start'}
         </Button>
+        {!user && (hasCode
+          ? <GuestCodeForm id="hubGuestCode" />
+          : <Button variant="link" onClick={() => setHasCode(true)}>I have a code</Button>)}
       </Card>
     );
   }
@@ -54,7 +60,7 @@ export function TeamHub({
           <HubEvents hub={hub} user={user} team={team} ageDivision={ageDivision} />
         )}
         {view === 'chat' && <HubChat key={team.id} hub={hub} team={team} isVisible={isVisible} />}
-        {view === 'settings' && <HubSettings key={team.id} hub={hub} team={team} />}
+        {view === 'settings' && <HubSettings key={team.id} hub={hub} team={team} isGuest={user.isGuest} />}
       </div>
 
       <nav aria-label="Team" className="hub-nav grid grid-cols-3 gap-1 border-t bg-card p-1">

@@ -10,8 +10,9 @@ import { copyText } from '@/modules/clipboard';
 import { toast } from 'sonner';
 import { InstallCard } from '@/components/InstallCard';
 import { NotificationsCard } from './NotificationsCard';
+import { GuestCodeButton } from './GuestCode';
 
-export function HubSettings({ hub, team }) {
+export function HubSettings({ hub, team, isGuest = false }) {
   const canCoach = team.role === 'coach' || team.role === 'owner';
   const { info } = hub;
 
@@ -25,7 +26,17 @@ export function HubSettings({ hub, team }) {
     <div className="space-y-3 pb-4" id="hubSettings">
       <h2 className="text-lg font-semibold">Settings</h2>
       {team.role === 'owner' && <FamilyLinkCard team={team} />}
-      <InstallCard />
+      {isGuest && (
+        <Card className="space-y-2 p-4" id="guestCodeCard">
+          <h3 className="text-sm font-semibold">Use another device</h3>
+          <p className="text-sm text-muted-foreground">
+            You joined by name, so a new phone or the installed iPhone app needs a code from here.
+            Open Shinguard there, tap Team, then &quot;I have a code&quot;.
+          </p>
+          <GuestCodeButton />
+        </Card>
+      )}
+      <InstallCard isGuest={isGuest} />
       <NotificationsCard />
       {!info ? (
         <p className="text-sm text-muted-foreground" role="status">
@@ -51,6 +62,7 @@ export function HubSettings({ hub, team }) {
           </Card>
           <FamilyNameCard
             saved={info.familyLabel}
+            isGuest={isGuest}
             onSave={async (familyLabel) => {
               if (await save(hub.saveMine({ familyLabel }))) toast.success('Family name saved');
             }}
@@ -103,7 +115,7 @@ function TimezoneRow({ timezone, onUse }) {
   );
 }
 
-function FamilyNameCard({ saved, onSave }) {
+function FamilyNameCard({ saved, isGuest, onSave }) {
   const [label, setLabel] = useState(saved);
   useEffect(() => setLabel(saved), [saved]);
 
@@ -116,8 +128,8 @@ function FamilyNameCard({ saved, onSave }) {
           onSave(label.trim());
         }}
       >
-        <Label htmlFor="familyLabel" className="text-sm font-semibold">Your family</Label>
-        <p className="text-xs text-muted-foreground">Shown on the snack list and beside your name in chat.</p>
+        <Label htmlFor="familyLabel" className="text-sm font-semibold">{isGuest ? 'Your name' : 'Your family'}</Label>
+        <p className="text-xs text-muted-foreground">{isGuest ? 'Shown on the snack list and in chat.' : 'Shown on the snack list and beside your name in chat.'}</p>
         <div className="flex gap-2">
           <Input
             id="familyLabel"
@@ -126,7 +138,7 @@ function FamilyNameCard({ saved, onSave }) {
             placeholder="e.g., Mia's Family"
             onChange={(e) => setLabel(e.target.value)}
           />
-          <Button type="submit" variant="outline" disabled={label.trim() === saved}>Save</Button>
+          <Button type="submit" variant="outline" disabled={label.trim() === saved || (isGuest && !label.trim())}>Save</Button>
         </div>
       </form>
     </Card>
@@ -179,7 +191,8 @@ function FamilyLinkCard({ team }) {
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
           One link for everyone. Families see the schedule, snack list and chat. They never see
-          your roster, ratings, lineups or evaluations.
+          your roster, ratings, lineups or evaluations. They can join with just a name, so send it
+          only to people you know.
         </p>
       </div>
       {!link ? (

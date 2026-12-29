@@ -25,13 +25,14 @@ describe('scheduleMaintenance', () => {
 
         stop = scheduleMaintenance(db, { intervalMs: 1000, log });
         await flush();
-        expect(db.query).toHaveBeenCalledTimes(1);
+        expect(db.query).toHaveBeenCalledTimes(2);
         expect(db.query.mock.calls[0][0]).toMatch(/DELETE FROM team_members/);
+        expect(db.query.mock.calls[1][0]).toMatch(/DELETE FROM profiles/);
         expect(log.log).toHaveBeenCalledWith('Maintenance: removed 2 expired invite(s)');
 
         jest.advanceTimersByTime(1000);
         await flush();
-        expect(db.query).toHaveBeenCalledTimes(2);
+        expect(db.query).toHaveBeenCalledTimes(4);
     });
 
     test('is silent when there was nothing to remove', async () => {

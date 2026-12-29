@@ -23,6 +23,7 @@ import { Footer } from '@/components/Footer';
 import { PracticeModal } from '@/components/PracticeModal';
 import { TeamHub } from '@/components/hub/TeamHub';
 import { InstallCard } from '@/components/InstallCard';
+import { isApple, isInstalled } from '@/modules/install';
 import { useTeamHub } from '@/hooks/useTeamHub';
 import { adoptSignups, changedFields, hubTarget, isPractice } from '@/modules/hub';
 import { refreshPush } from '@/modules/push-client';
@@ -177,7 +178,6 @@ const newId = () => ((typeof crypto !== 'undefined' && crypto.randomUUID)
 
 export default function App() {
   // Navigation
-  const [activeTab, setActiveTab] = useState('roster');
   const [hubView, setHubView] = useState('events');
   // Where a tapped notification wants to go, until its team is open
   const [pendingHub, setPendingHub] = useState(null);
@@ -192,6 +192,11 @@ export default function App() {
     return Array.isArray(saved) ? saved : [];
   });
 
+  const [activeTab, setActiveTab] = useState(
+    // The app an iPhone has just installed is empty and signed out. The Team tab
+    // is where a family gets in from there.
+    () => (isApple() && isInstalled() && players.length === 0 ? 'team' : 'roster')
+  );
   const [captains, setCaptains] = useState(() => {
     const saved = safeParseJSON(
       safeGetFromStorage(CONSTANTS.STORAGE_KEYS.PLAYERS),
@@ -597,6 +602,19 @@ export default function App() {
     navigator.serviceWorker.addEventListener('message', handleMessage);
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
   }, []);
+
+  const handleSignOut = useCallback(() => {
+    if (!currentUser?.isGuest) {
+      signOut();
+      return;
+    }
+    setConfirmDialog({
+      title: 'Sign out?',
+      description: 'You joined by name, so there is nothing to sign back in with. You would have to join again from the family link, as somebody new.',
+      confirmText: 'Sign out',
+      onConfirm: signOut,
+    });
+  }, [currentUser]);
 
   const handleInviteSignIn = useCallback((token) => {
     try {
@@ -2025,7 +2043,7 @@ export default function App() {
         onSelectTeam={handleSelectTeam}
         onOpenTeamModal={() => setIsTeamModalOpen(true)}
         onSignIn={signInWithGoogle}
-        onSignOut={signOut}
+        onSignOut={handleSignOut}
         familyView={isFamilyScreen}
         unread={hub.info?.unread || 0}
       />
@@ -2353,7 +2371,7 @@ export default function App() {
       <InviteModal
         isOpen={Boolean(inviteToken)}
         token={inviteToken}
-        signedIn={Boolean(currentUser)}
+        user={currentUser}
         autoAccept={autoAcceptInvite}
         onSignIn={handleInviteSignIn}
         onClose={() => {
