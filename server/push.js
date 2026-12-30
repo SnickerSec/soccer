@@ -71,15 +71,16 @@ const PREFERENCE_COLUMNS = { chat: 'notify_chat', schedule: 'notify_schedule' };
  * `messageFor(userId)` builds what each person sees, so whoever is bringing the
  * snack can be told so. Returns how many devices were reached.
  */
-export async function notifyTeam(teamId, kind, messageFor, { exceptUserId = null, send = sendOne } = {}) {
+export async function notifyTeam(teamId, kind, messageFor, { exceptUserId = null, coachesOnly = false, send = sendOne } = {}) {
     const column = PREFERENCE_COLUMNS[kind];
     const { rows } = await pool.query(
         `SELECT ps.id, ps.user_id, ps.endpoint, ps.p256dh, ps.auth
          FROM push_subscriptions ps
          JOIN team_members tm ON tm.user_id = ps.user_id
          WHERE tm.team_id = $1 AND tm.joined_at IS NOT NULL AND tm.${column}
-           AND ($2::uuid IS NULL OR ps.user_id <> $2)`,
-        [teamId, exceptUserId]
+           AND ($2::uuid IS NULL OR ps.user_id <> $2)
+           AND (NOT $3 OR tm.role IN ('coach', 'owner'))`,
+        [teamId, exceptUserId, coachesOnly]
     );
     if (rows.length === 0) return 0;
 

@@ -8,7 +8,7 @@ import { requireAuth, requireTeamAccess, getTeamRole, roleSatisfies } from '../m
 import { toDateOnly } from '../date.js';
 import { broadcast } from '../live.js';
 import { inBackground } from '../push.js';
-import { notifyEventChange, notifyEventChanges } from '../reminders.js';
+import { notifyBackedOut, notifyEventChange, notifyEventChanges } from '../reminders.js';
 
 const router = Router();
 
@@ -379,8 +379,8 @@ router.put('/api/fixtures/:id', requireAuth, async (req, res) => {
 
 /** What a family can put its name to, and the columns that hold the answer. */
 const SIGNUP_DUTIES = {
-    snack: { name: 'snack_parent', user: 'snack_user_id' },
-    fruit: { name: 'fruit_parent', user: 'fruit_user_id' }
+    snack: { name: 'snack_parent', user: 'snack_user_id', what: 'the snack' },
+    fruit: { name: 'fruit_parent', user: 'fruit_user_id', what: 'the halftime fruit' }
 };
 
 /**
@@ -460,16 +460,22 @@ router.delete('/api/fixtures/:id/signups/:duty', requireAuth, async (req, res) =
         const { teamId, duty } = target;
 
         const result = await pool.query(
-            `UPDATE fixtures SET ${duty.user} = NULL, ${duty.name} = ''
-             WHERE id = $1 AND ${duty.user} = $2 RETURNING *`,
+            `WITH held AS (
+                 SELECT id, ${duty.name} AS holder FROM fixtures
+                 WHERE id = $1 AND ${duty.user} = $2 FOR UPDATE
+             )
+             UPDATE fixtures f SET ${duty.user} = NULL, ${duty.name} = ''
+             FROM held WHERE f.id = held.id RETURNING f.*, held.holder`,
             [req.params.id, req.user.id]
         );
         if (result.rows.length === 0) {
             return res.status(409).json({ success: false, error: 'You are not signed up for this one' });
         }
 
+        const [event] = result.rows;
         broadcast(teamId, 'schedule');
-        res.json({ success: true, data: mapFixture(result.rows[0]) });
+        inBackground(notifyBackedOut(event, duty.what, event.holder, req.user.id));
+        res.json({ success: true, data: mapFixture(event) });
     } catch (error) {
         console.error('Sign-up removal error:', error);
         res.status(500).json({ success: false, error: 'Internal server error' });

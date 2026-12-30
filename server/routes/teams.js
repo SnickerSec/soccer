@@ -6,6 +6,8 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import pool from '../db.js';
 import { requireAuth, requireTeamAccess, ROLE_HIERARCHY } from '../middleware.js';
+import { broadcast } from '../live.js';
+import { releaseDuties } from '../duties.js';
 
 const router = Router();
 
@@ -114,7 +116,7 @@ router.get('/api/teams/:teamId/members', requireTeamAccess('viewer'), async (req
     try {
         const result = await pool.query(
             `SELECT tm.id, tm.role, tm.joined_at,
-                    p.id as user_id, p.email, p.display_name, p.avatar_url, p.is_guest
+                    p.id as user_id, p.email, p.display_name, p.avatar_url, p.is_guest, tm.family_label
              FROM team_members tm
              LEFT JOIN profiles p ON p.id = tm.user_id
              WHERE tm.team_id = $1 AND tm.joined_at IS NOT NULL
@@ -130,7 +132,8 @@ router.get('/api/teams/:teamId/members', requireTeamAccess('viewer'), async (req
             email: m.email,
             displayName: m.display_name,
             avatarUrl: m.avatar_url,
-            isGuest: Boolean(m.is_guest)
+            isGuest: Boolean(m.is_guest),
+            familyLabel: m.family_label || ''
         }));
 
         res.json({ success: true, data: members });
@@ -194,7 +197,7 @@ router.delete('/api/teams/:teamId/members/:memberId', requireTeamAccess('owner')
         // FOR UPDATE holds the row, so two owners removing each other at once
         // cannot both see an owner remaining and both proceed.
         const target = await client.query(
-            'SELECT role FROM team_members WHERE id = $1 AND team_id = $2 FOR UPDATE',
+            'SELECT role, user_id FROM team_members WHERE id = $1 AND team_id = $2 FOR UPDATE',
             [memberId, teamId]
         );
 
@@ -230,8 +233,10 @@ router.delete('/api/teams/:teamId/members/:memberId', requireTeamAccess('owner')
             'DELETE FROM team_members WHERE id = $1 AND team_id = $2',
             [memberId, teamId]
         );
+        const released = await releaseDuties(client, teamId, target.rows[0].user_id);
 
         await client.query('COMMIT');
+        if (released > 0) broadcast(teamId, 'schedule');
         res.json({ success: true });
     } catch (error) {
         // A failed BEGIN would make ROLLBACK throw too, and that would escape
@@ -368,8 +373,10 @@ router.delete('/api/teams/:teamId/membership', requireTeamAccess('family'), asyn
         }
 
         await client.query('DELETE FROM team_members WHERE id = $1', [own.rows[0].id]);
+        const released = await releaseDuties(client, teamId, req.user.id);
 
         await client.query('COMMIT');
+        if (released > 0) broadcast(teamId, 'schedule');
         res.json({ success: true });
     } catch (error) {
         try {

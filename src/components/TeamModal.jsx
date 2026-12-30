@@ -50,6 +50,8 @@ import {
   generateInviteLink,
   removeMember,
   changeMemberRole,
+  groupMembers,
+  memberName,
 } from '@/modules/team-manager';
 import { copyText } from '@/modules/clipboard';
 import { toast } from 'sonner';
@@ -87,6 +89,7 @@ export function TeamModal({
   const isOwner = selectedTeam?.role === 'owner';
   const canLeave = !isOwner || ownerCount > 1;
   const canDelete = isOwner;
+  const { staff, families } = groupMembers(members);
 
   const loadTeamDetails = async (team) => {
     setSelectedTeam(team);
@@ -188,7 +191,8 @@ export function TeamModal({
       if (res.success) {
         toast.success('Team updated!');
         onTeamsUpdated();
-        setSelectedTeam(res.data);
+        // The server answers with success alone, so what was sent is what there is
+        setSelectedTeam({ ...selectedTeam, name: teamNameInput.trim(), ageDivision: teamDivisionInput });
         setView('details');
       } else {
         toast.error(res.error || 'Failed to update team');
@@ -228,12 +232,13 @@ export function TeamModal({
     toast.error('Could not copy the link. It is selected, so you can copy it yourself.');
   };
 
-  const handleRemoveMember = ({ id: memberId, role }) => {
+  const handleRemoveMember = (member) => {
+    const { id: memberId, role } = member;
     if (!selectedTeam) return;
     setConfirmDialog({
-      title: 'Remove Member?',
+      title: `Remove ${memberName(member)}?`,
       description: role === 'family'
-        ? 'They can join again if they still have the family link. To stop that, reset the link in Team, then Settings.'
+        ? 'Anything they had signed up to bring opens again. They can rejoin if they still have the family link. To stop that, reset the link in Team, then Settings.'
         : 'Are you sure you want to remove this member from the team?',
       confirmText: 'Remove Member',
       onConfirm: async () => {
@@ -256,7 +261,7 @@ export function TeamModal({
     if (!selectedTeam || role === member.role) return;
     const { label, can } = ROLES.find((r) => r.value === role);
     const isMe = member.userId === currentUserId;
-    const name = isMe ? 'you' : member.displayName || member.email;
+    const name = isMe ? 'you' : memberName(member);
     setConfirmDialog({
       title: `Change ${isMe ? 'your role' : name} to ${label}?`,
       description: `${isMe ? 'You' : 'They'} will be able to ${can}.${
@@ -282,7 +287,11 @@ export function TeamModal({
     if (!selectedTeam) return;
     setConfirmDialog({
       title: `Leave ${selectedTeam.name}?`,
-      description: `Are you sure you want to leave ${selectedTeam.name}? You will lose access to this team's roster and schedule.`,
+      description: `Are you sure you want to leave ${selectedTeam.name}? ${
+        selectedTeam.role === 'family'
+          ? 'You will lose the schedule and chat, and anything you signed up to bring opens again.'
+          : "You will lose access to this team's roster and schedule."
+      }`,
       confirmText: 'Leave Team',
       onConfirm: async () => {
         try {
@@ -478,68 +487,30 @@ export function TeamModal({
         {/* View 3: Team Details & Members */}
         {view === 'details' && selectedTeam && (
           <div className="space-y-4 py-2" id="teamDetailsView">
-            {/* Members Section */}
-            <div className={selectedTeam.role === 'family' ? 'hidden' : 'space-y-2'}>
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Team Members
-              </h4>
-              <ScrollArea className="max-h-36 pr-2" id="memberList">
-                <div className="space-y-1.5">
-                  {members.map((member) => (
-                    <div
-                      key={member.id}
-                      className="flex items-center justify-between gap-2 p-2 rounded-md bg-muted/40 text-xs"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2 truncate">
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage src={member.avatarUrl} alt="" />
-                          <AvatarFallback>
-                            {(member.displayName || member.email || 'U').charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="truncate">
-                          <p className="font-medium text-foreground truncate">
-                            {member.displayName || member.email}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground capitalize">
-                            {member.role}{member.isGuest && ', joined by name'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Somebody in by name can only be family, and the last owner only owner */}
-                      {isOwner && !member.isGuest && !(member.role === 'owner' && ownerCount <= 1) && (
-                        <Select value={member.role} onValueChange={(role) => handleChangeRole(member, role)}>
-                          <SelectTrigger
-                            className="h-8 w-24 shrink-0 text-xs"
-                            aria-label={`Role of ${member.displayName || member.email}`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {ROLES.map(({ value, label }) => (
-                              <SelectItem key={value} value={value}>{label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                      {selectedTeam.role === 'owner' && member.role !== 'owner' && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleRemoveMember(member)}
-                          className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                          title="Remove member"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
+            {selectedTeam.role !== 'family' && (
+              <ScrollArea className="max-h-[max(11rem,calc(100dvh-31rem))] pr-2" id="memberList">
+                <div className="space-y-4">
+                  <MemberGroup
+                    title={staff.some((m) => m.role === 'viewer') ? 'Coaches and viewers' : 'Coaches'}
+                    members={staff}
+                    userId={currentUserId}
+                    ownerCount={ownerCount}
+                    canManage={isOwner}
+                    onChangeRole={handleChangeRole}
+                    onRemove={handleRemoveMember}
+                  />
+                  <MemberGroup
+                    title="Families"
+                    members={families}
+                    userId={currentUserId}
+                    ownerCount={ownerCount}
+                    canManage={isOwner}
+                    onChangeRole={handleChangeRole}
+                    onRemove={handleRemoveMember}
+                  />
                 </div>
               </ScrollArea>
-            </div>
+            )}
 
             {/* Invite Section */}
             {selectedTeam.role === 'owner' && (
@@ -693,5 +664,63 @@ export function TeamModal({
         )}
       </AlertDialog>
     </Dialog>
+  );
+}
+
+function MemberGroup({ title, members, userId, ownerCount, canManage, onChangeRole, onRemove }) {
+  if (members.length === 0) return null;
+  return (
+    <section className="space-y-1.5">
+      <h3 className="text-sm font-semibold">{title} ({members.length})</h3>
+      <ul className="space-y-1.5">
+        {members.map((member) => {
+          const name = memberName(member);
+          const isMe = member.userId === userId;
+          // The account name too, when the family goes by another
+          const also = member.displayName && member.displayName !== name ? member.displayName : null;
+          // Somebody in by name can only be family, and the last owner only owner
+          const canChange = canManage && !member.isGuest && !(member.role === 'owner' && ownerCount <= 1);
+          return (
+            <li key={member.id} className="flex items-center gap-2 rounded-md bg-muted/40 p-2 text-sm">
+              <Avatar className="h-7 w-7 shrink-0">
+                <AvatarImage src={member.avatarUrl || ''} alt="" />
+                <AvatarFallback>{name.charAt(0).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-medium">{name}{isMe && ' (you)'}</p>
+                <p className="break-words text-xs text-muted-foreground">
+                  {[also, !canChange && ROLES.find((r) => r.value === member.role)?.label, member.isGuest && 'joined by name']
+                    .filter(Boolean).join(', ')}
+                </p>
+              </div>
+              {canChange && (
+                <Select value={member.role} onValueChange={(role) => onChangeRole(member, role)}>
+                  <SelectTrigger className="w-24 shrink-0 text-xs" aria-label={`Role of ${name}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROLES.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {canManage && member.role !== 'owner' && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onRemove(member)}
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
+                  aria-label={`Remove ${name}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

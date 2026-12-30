@@ -349,7 +349,7 @@ describe('DELETE /api/teams/:teamId/members/:memberId', () => {
             .delete('/api/teams/team-1/members/member-2');
 
         expect(res.status).toBe(200);
-        expect(client.statements.map(s => s.verb)).toEqual(['BEGIN', 'SELECT', 'DELETE', 'COMMIT']);
+        expect(client.statements.map(s => s.verb)).toEqual(['BEGIN', 'SELECT', 'DELETE', 'UPDATE', 'COMMIT']);
     });
 
     test('locks the row it is about to remove', async () => {
@@ -385,7 +385,7 @@ describe('DELETE /api/teams/:teamId/members/:memberId', () => {
 
         expect(res.status).toBe(200);
         expect(client.statements.map(s => s.verb))
-            .toEqual(['BEGIN', 'SELECT', 'SELECT', 'SELECT', 'DELETE', 'COMMIT']);
+            .toEqual(['BEGIN', 'SELECT', 'SELECT', 'SELECT', 'DELETE', 'UPDATE', 'COMMIT']);
     });
 
     test('still answers when the rollback itself fails', async () => {

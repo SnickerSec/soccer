@@ -140,8 +140,8 @@ describe('POST /api/invites/:token/accept', () => {
     test('discards the invite when the user is already a member', async () => {
         const client = stubClient([
             rows(),                                        // BEGIN
-            rows({ id: 'member-9', team_id: 'team-1' }),   // find invite
-            rows({ '?column?': 1 }),                       // already a member
+            rows({ id: 'member-9', team_id: 'team-1', role: 'coach' }),   // find invite
+            rows({ id: 'member-1', role: 'coach' }),       // already a member
             rows(),                                        // DELETE the unused invite
             rows()                                         // COMMIT
         ]);

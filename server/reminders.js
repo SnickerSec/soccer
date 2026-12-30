@@ -210,6 +210,35 @@ export async function notifyEventChanges(pairs, actorId, { now = new Date(), not
     return told;
 }
 
+/** How near a game is when a family backing out of it is worth ringing the coach. */
+const DUTY_NOTICE = 7 * 24 * HOUR;
+
+/**
+ * Tells the coaches that somebody can no longer bring something. Only for a game
+ * in the coming week: before that there is time, and people change their minds.
+ *
+ * @param {string} what - 'the snack', as it reads in the sentence
+ */
+export async function notifyBackedOut(event, what, who, actorId, { now = new Date(), notify = notifyTeam } = {}) {
+    if (event.status !== 'upcoming') return false;
+    const { rows } = await pool.query('SELECT name, timezone FROM teams WHERE id = $1', [event.team_id]);
+    if (!rows[0]) return false;
+    const zone = rows[0].timezone || 'UTC';
+    const left = eventStart(event, zone).startsAt.getTime() - now.getTime();
+    if (left <= 0 || left > DUTY_NOTICE) return false;
+
+    await notify(event.team_id, 'schedule', () => ({
+        title: `${rows[0].name}: nobody has ${what}`,
+        body: [
+            `${who || 'A family'} can't bring it any more.`,
+            [eventName(event), whenAndWhere(event, zone, now)].filter(Boolean).join(' · ')
+        ].join('\n'),
+        url: eventLink(event),
+        tag: `open-${event.id}`
+    }), { exceptUserId: actorId, coachesOnly: true });
+    return true;
+}
+
 /** Checks every minute. Returns a function that stops it. */
 export function scheduleReminders({ intervalMs = EVERY_MINUTE } = {}) {
     let running = false;

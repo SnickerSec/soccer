@@ -50,12 +50,21 @@ export async function acceptInvite(token) {
     }
 }
 
-/**
- * Update a team member's role
- */
-export async function updateMemberRole(teamId, memberId, newRole) {
-    // Not yet implemented in API — placeholder
-    return { success: false, error: 'Not implemented' };
+/** What the team knows someone by: "Mia's Family" says more than "Kim Lee". */
+export function memberName(member) {
+    return member.familyLabel || member.displayName || member.email || 'Unnamed member';
+}
+
+const STAFF_ORDER = ['owner', 'coach', 'viewer'];
+
+/** The member list as it is read: who runs the team, then the families by name. */
+export function groupMembers(members) {
+    const byName = (a, b) => memberName(a).localeCompare(memberName(b));
+    return {
+        staff: members.filter(m => m.role !== 'family')
+            .sort((a, b) => STAFF_ORDER.indexOf(a.role) - STAFF_ORDER.indexOf(b.role) || byName(a, b)),
+        families: members.filter(m => m.role === 'family').sort(byName)
+    };
 }
 
 /**

@@ -189,4 +189,24 @@ describeDb('invite acceptance against PostgreSQL', () => {
         );
         expect(leftover[0].c).toBe(0);
     });
+
+    test('a coach invite raises someone who came in by the family link, and never lowers anyone', async () => {
+        const assistant = await seedUser('assistant@example.com');
+        await pool.query(
+            "INSERT INTO team_members (team_id, user_id, role, joined_at) VALUES ($1, $2, 'family', NOW())",
+            [team.id, assistant.id]
+        );
+        const mine = async (user) => (await pool.query(
+            'SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2', [team.id, user.id])).rows;
+
+        await seedInvite('tok-up');
+        expect((await accept(assistant, 'tok-up')).body).toEqual({ success: true, data: { teamId: team.id } });
+        expect(await mine(assistant)).toEqual([{ role: 'coach' }]);
+
+        await seedInvite('tok-down', { role: 'viewer' });
+        expect((await accept(assistant, 'tok-down')).body.success).toBe(false);
+        expect(await mine(assistant)).toEqual([{ role: 'coach' }]);
+        const { rows } = await pool.query('SELECT 1 FROM team_members WHERE invite_token IS NOT NULL');
+        expect(rows).toEqual([]);
+    });
 });

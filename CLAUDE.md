@@ -221,7 +221,12 @@ to `family` must return nothing about an individual player, and no e-mail
 addresses, which is why the member list is not one of them.
 
 An owner changes a member's role, up to making another owner, with
-`PUT .../members/:memberId/role`. Somebody who joined by name stays `family`.
+`PUT .../members/:memberId/role`. Somebody who joined by name stays `family`. A
+coach invite opened by someone already on the team as family raises them, since
+an assistant coach often taps the family link first; an invite never lowers a role.
+
+Leaving or being removed opens again whatever that person had still to bring
+(`releaseDuties`), and leaves games already played as they were.
 
 A team must always keep one owner. Only an owner grants the role, so a team with none
 cannot be renamed, invited to, administered or even deleted — it would sit in
@@ -320,6 +325,9 @@ A fixture is a date and a wall-clock time with no zone, so `teams.timezone` is
 what makes it a moment. A coach's device fills it in when it is empty and never
 otherwise (`onlyIfUnset`), or a coach on holiday would move the team. Without one
 no reminders go out.
+
+A family backing out of a snack or fruit within a week of the game notifies the
+coaches (`notifyBackedOut`), so it is not first heard of from the reminder.
 
 Canceling an event or moving its time or place notifies the team from the
 fixture PUT. Deleting one tells nobody, since a delete is also how a schedule is

@@ -11,7 +11,7 @@ import {
 } from './helpers/db.js';
 import { buildApp } from '../helpers/test-app.js';
 
-const { sendDueReminders, notifyEventChange, notifyEventChanges } = hasDb ? await import('../../server/reminders.js') : {};
+const { sendDueReminders, notifyBackedOut, notifyEventChange, notifyEventChanges } = hasDb ? await import('../../server/reminders.js') : {};
 const { notifyTeam } = hasDb ? await import('../../server/push.js') : {};
 
 const suite = hasDb ? describe : describe.skip;
@@ -229,6 +229,52 @@ suite('team hub', () => {
             expect((await edit({ location: 'Field 3' })).body.data.snackUserId).toBe(mom.id);
             expect((await edit({ snackParent: 'mom' })).body.data.snackUserId).toBe(mom.id);
             expect((await edit({ snackParent: 'Leo' })).body.data).toMatchObject({ snackParent: 'Leo', snackUserId: null });
+        });
+
+        test('someone leaving, or removed, opens what they had still to bring and nothing else', async () => {
+            const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+            const next = await addEvent({ game_date: day(3) });
+            const played = await addEvent({ game_date: day(-7), snack_user_id: mom.id, snack_parent: 'mom' });
+            const dads = await addEvent({ game_date: day(3) });
+            await signup(mom, next);
+            await signup(mom, next, 'fruit');
+            await signup(dad, dads);
+
+            await as(mom, teamRoutes).delete(`/api/teams/${team.id}/membership`);
+            const read = async ({ id }) => (await pool.query('SELECT * FROM fixtures WHERE id = $1', [id])).rows[0];
+            expect(await read(next)).toMatchObject({
+                snack_parent: '', snack_user_id: null, fruit_parent: '', fruit_user_id: null
+            });
+            expect(await read(played)).toMatchObject({ snack_parent: 'mom', snack_user_id: mom.id });
+            expect((await read(dads)).snack_user_id).toBe(dad.id);
+
+            const { rows } = await pool.query('SELECT id FROM team_members WHERE user_id = $1', [dad.id]);
+            await as(coach, teamRoutes).delete(`/api/teams/${team.id}/members/${rows[0].id}`);
+            expect(await read(dads)).toMatchObject({ snack_parent: '', snack_user_id: null });
+        });
+
+        test('backing out in the week of the game tells the coaches', async () => {
+            const event = await addEvent({ game_date: '2026-09-12' });
+            const told = [];
+            const notify = async (teamId, kind, messageFor, options) => told.push({ ...messageFor(), options });
+            const at = now => notifyBackedOut(event, 'the snack', "Mia's Family", mom.id, { now: new Date(now), notify });
+
+            expect(await at('2026-09-01T12:00:00Z')).toBe(false);
+            expect(await at('2026-09-13T12:00:00Z')).toBe(false);
+            expect(await at('2026-09-10T12:00:00Z')).toBe(true);
+            expect(told).toHaveLength(1);
+            expect(told[0].title).toMatch(/nobody has the snack$/);
+            expect(told[0].body).toMatch(/^Mia's Family can't bring it any more\.\nGame vs Strikers · /);
+            expect(told[0].options).toEqual({ exceptUserId: mom.id, coachesOnly: true });
+
+            for (const user of [coach, mom, dad]) {
+                await pool.query(
+                    "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES ($1, $2, 'k', 'a')",
+                    [user.id, `https://fcm.googleapis.com/${user.id}`]);
+            }
+            const reached = [];
+            await notifyTeam(team.id, 'schedule', id => reached.push(id), { coachesOnly: true, send: async () => {} });
+            expect(reached).toEqual([coach.id]);
         });
 
         test('not for practices, canceled games, strangers or made-up duties', async () => {

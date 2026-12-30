@@ -25,7 +25,9 @@ const {
     generateInviteLink,
     getInviteInfo,
     acceptInvite,
-    updateMemberRole,
+    changeMemberRole,
+    groupMembers,
+    memberName,
     removeMember,
     leaveTeam,
     isTeamOwner,
@@ -85,9 +87,25 @@ describe('Team Manager API helpers', () => {
         expect(result.data.teamId).toBe('team-123');
     });
 
-    test('updateMemberRole returns not implemented placeholder', async () => {
-        const result = await updateMemberRole('team-123', 'mem-1', 'admin');
-        expect(result).toEqual({ success: false, error: 'Not implemented' });
+    test('changeMemberRole puts the role, and turns a dead signal into a refusal', async () => {
+        mockApi.put.mockResolvedValueOnce({ success: true });
+        expect(await changeMemberRole('team-123', 'mem-1', 'coach')).toEqual({ success: true });
+        expect(mockApi.put).toHaveBeenCalledWith('/api/teams/team-123/members/mem-1/role', { role: 'coach' });
+
+        mockApi.put.mockRejectedValueOnce(new Error('offline'));
+        expect(await changeMemberRole('team-123', 'mem-1', 'coach')).toEqual({ success: false, error: 'offline' });
+    });
+
+    test('groupMembers puts who runs the team first, and families by the name they go by', () => {
+        const { staff, families } = groupMembers([
+            { role: 'family', displayName: 'Ann Zed', familyLabel: "Zoe's Family" },
+            { role: 'viewer', displayName: 'Val' },
+            { role: 'family', displayName: 'Bob' },
+            { role: 'coach', email: 'c@example.com', displayName: null },
+            { role: 'owner', displayName: 'Olive' }
+        ]);
+        expect(staff.map(memberName)).toEqual(['Olive', 'c@example.com', 'Val']);
+        expect(families.map(memberName)).toEqual(['Bob', "Zoe's Family"]);
     });
 
     test('removeMember deletes the member row', async () => {

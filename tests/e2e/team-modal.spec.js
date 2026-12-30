@@ -103,17 +103,16 @@ test.describe('Team dialog: create and edit', () => {
             await route.fulfill({
                 status: 200,
                 contentType: 'application/json',
-                body: JSON.stringify({
-                    success: true,
-                    data: { id: 'team-1', name: put.name, ageDivision: put.ageDivision, role: 'owner' },
-                }),
+                // As the server answers. This used to send the team back, which
+                // hid that the real answer left the dialog empty after a save.
+                body: JSON.stringify({ success: true }),
             });
         });
 
         await signIn(page, [{ id: 'team-1', name: 'Tigers', role: 'owner', ageDivision: '10U' }]);
-        await page.evaluate(async () => {
-            await window.lineupGenerator.showTeamDetails('team-1');
-        });
+        // From the list, which is the way in that has no team to fall back on
+        await page.evaluate(() => window.lineupGenerator.showTeamModal());
+        await page.locator('#teamList').getByTitle('Team settings & members').click();
         await expect(page.locator('#teamDetailsView')).toBeVisible();
 
         await page.click('#editTeamBtn');
@@ -131,6 +130,7 @@ test.describe('Team dialog: create and edit', () => {
         await expect(page.locator('#teamDetailsView')).toBeVisible();
         expect(put).toBeTruthy();
         expect(put.name).toBe('Tigers United');
+        await expect(page.locator('#teamModalTitle')).toHaveText('Tigers United');
         await expectAppStillMounted(page);
     });
 
@@ -169,6 +169,34 @@ test.describe('Team dialog: create and edit', () => {
         await expect(page.getByRole('combobox', { name: 'Role of Sam' })).toHaveText('Owner');
         await page.screenshot({ path: test.info().outputPath('members.png') });
         await expectAppStillMounted(page);
+    });
+
+    test('members are listed by who they are, and fit a small phone', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.route('**/api/teams/team-1/members', (route) => route.fulfill({
+            json: {
+                success: true,
+                data: [
+                    { id: 'm2', role: 'family', userId: 'user-2', displayName: 'Kim Lee', familyLabel: "Mia's Family" },
+                    { id: 'm3', role: 'family', userId: 'user-3', displayName: 'Bartholomew Featherstonehaugh', isGuest: true },
+                    { id: 'm1', role: 'owner', userId: 'user-1', displayName: 'Coach' },
+                ],
+            },
+        }));
+        await signIn(page, [{ id: 'team-1', name: 'Tigers', role: 'owner', ageDivision: '10U' }]);
+        await page.evaluate(() => window.lineupGenerator.showTeamDetails('team-1'));
+
+        const list = page.locator('#memberList');
+        await expect(list.getByRole('heading')).toHaveText(['Coaches (1)', 'Families (2)']);
+        await expect(list.getByRole('listitem').filter({ hasText: "Mia's Family" })).toContainText('Kim Lee');
+        const box = await list.boundingBox();
+        for (const control of await list.locator('button').all()) {
+            const b = await control.boundingBox();
+            expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+        }
+
+        await list.getByRole('button', { name: "Remove Mia's Family" }).click();
+        await expect(page.getByRole('alertdialog')).toContainText("Remove Mia's Family?");
     });
 
     test('shows an error toast when loading team members fails', async ({ page }) => {

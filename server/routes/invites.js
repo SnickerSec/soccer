@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import pool from '../db.js';
-import { requireAuth } from '../middleware.js';
+import { requireAuth, roleSatisfies } from '../middleware.js';
 
 const router = Router();
 
@@ -81,7 +81,7 @@ router.post('/api/invites/:token/accept', requireAuth, async (req, res) => {
         // unclaimed and both run the UPDATE below. The second overwrites
         // user_id, leaving the first with a success response and no membership.
         const inviteResult = await client.query(
-            `SELECT id, team_id FROM team_members
+            `SELECT id, team_id, role FROM team_members
              WHERE invite_token = $1
                AND invite_expires_at > NOW()
                AND joined_at IS NULL
@@ -118,18 +118,28 @@ router.post('/api/invites/:token/accept', requireAuth, async (req, res) => {
             return res.status(403).json({ success: false, error: 'This invitation needs a Google sign-in' });
         }
 
-        const { id: memberId, team_id: teamId } = inviteResult.rows[0];
+        const { id: memberId, team_id: teamId, role } = inviteResult.rows[0];
 
         // Check if user is already a member
         const existingResult = await client.query(
-            `SELECT 1 FROM team_members
-             WHERE team_id = $1 AND user_id = $2 AND joined_at IS NOT NULL`,
+            `SELECT id, role FROM team_members
+             WHERE team_id = $1 AND user_id = $2 AND joined_at IS NOT NULL
+             FOR UPDATE`,
             [teamId, req.user.id]
         );
 
         if (existingResult.rows.length > 0) {
-            // Delete unused invite
+            const existing = existingResult.rows[0];
+            // Spent either way
             await client.query('DELETE FROM team_members WHERE id = $1', [memberId]);
+            // An assistant who tapped the family link first is on the team as
+            // family, and this is the coach's way of saying they are more. It
+            // only ever raises a role.
+            if (!roleSatisfies(existing.role, role)) {
+                await client.query('UPDATE team_members SET role = $1 WHERE id = $2', [role, existing.id]);
+                await client.query('COMMIT');
+                return res.json({ success: true, data: { teamId } });
+            }
             await client.query('COMMIT');
             return res.json({ success: false, error: 'Already a member of this team' });
         }
