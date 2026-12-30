@@ -238,6 +238,10 @@ sign-up only means something once the server has agreed to it, so a failure is
 shown, not queued. A message keeps its `clientId` across retries, and
 `UNIQUE (team_id, user_id, client_id)` is what stops one posting twice.
 
+Removing a message erases its words and leaves a "Message removed" line, so the
+team can see something was taken down. Only an owner can clear that line
+(`DELETE .../messages/:messageId/line`), and only once the message is removed.
+
 `sync()` finds a family's team by the roster answering 403 while the schedule
 does not. It leaves local storage alone and does not report `pulled`, so a coach
 who is also a parent does not have one team's roster read as the other's.

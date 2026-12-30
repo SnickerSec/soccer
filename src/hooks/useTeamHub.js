@@ -160,6 +160,17 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
     return res;
   }, [teamId, loadMessages]);
 
+  /** Takes away the line a removed message left, for everyone. */
+  const clearRemoved = useCallback(async (id) => {
+    const res = await hubApi.clearRemoved(teamId, id);
+    if (res.success) {
+      // Dropped here too: a page scrolled back to is not fetched again
+      patch(teamId, (prev) => ({ messages: (prev.messages || []).filter((m) => m.id !== id) }));
+      await loadMessages();
+    }
+    return res;
+  }, [teamId, patch, loadMessages]);
+
   const markRead = useCallback(async (lastId) => {
     const res = await hubApi.markRead(teamId, lastId);
     if (res.success) patch(teamId, (prev) => (prev.info ? { info: { ...prev.info, unread: 0 } } : {}));
@@ -206,6 +217,6 @@ export function useTeamHub({ user, team, isOpen, onEvents }) {
   }, [teamId, patch]);
 
   return {
-    ...state, teamId, refresh, loadOlder, send, removeMessage, markRead, changeSignup, setReply, saveMine, saveReminders,
+    ...state, teamId, refresh, loadOlder, send, removeMessage, clearRemoved, markRead, changeSignup, setReply, saveMine, saveReminders,
   };
 }

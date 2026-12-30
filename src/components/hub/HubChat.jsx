@@ -47,9 +47,13 @@ export function HubChat({ hub, team, isVisible }) {
     if (list) list.scrollTop = list.scrollHeight;
   };
 
+  const newestRef = useRef(0);
   useLayoutEffect(() => {
+    // Clearing the last line leaves an older one last, which is not news
+    const isNews = lastId > newestRef.current;
+    newestRef.current = lastId;
     if (atEndRef.current) scrollToEnd();
-    else setBehind(true);
+    else if (isNews) setBehind(true);
   }, [lastId]);
 
   // Older messages go in above; without this the one being read jumps away
@@ -114,9 +118,9 @@ export function HubChat({ hub, team, isVisible }) {
     }
   };
 
-  const handleRemove = async (id) => {
+  const handleRemove = async ({ id, deleted }) => {
     setRemoving(null);
-    const res = await hub.removeMessage(id);
+    const res = await (deleted ? hub.clearRemoved(id) : hub.removeMessage(id));
     if (!res.success) toast.error(res.error || 'Could not remove the message');
   };
 
@@ -159,10 +163,10 @@ export function HubChat({ hub, team, isVisible }) {
                 message={message}
                 isFirst={!continuesRun(messages[i - 1], message)}
                 isLast={!messages[i + 1] || !continuesRun(message, messages[i + 1])}
-                canRemove={!message.deleted && (message.mine || canCoach)}
+                canRemove={message.deleted ? team.role === 'owner' : message.mine || canCoach}
                 isRemoving={removing === message.id}
                 onAskRemove={() => setRemoving(removing === message.id ? null : message.id)}
-                onRemove={() => handleRemove(message.id)}
+                onRemove={() => handleRemove(message)}
               />
             </React.Fragment>
           );
@@ -271,7 +275,7 @@ function Message({ message, isFirst, isLast, canRemove, isRemoving, onAskRemove,
           <button
             type="button"
             onClick={onAskRemove}
-            aria-label={`Remove message from ${mine ? 'you' : author.name}`}
+            aria-label={`${message.deleted ? 'Clear removed' : 'Remove'} message from ${mine ? 'you' : author.name}`}
             className="flex shrink-0 items-center justify-center p-1 text-muted-foreground/60 hover:text-foreground"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -282,7 +286,7 @@ function Message({ message, isFirst, isLast, canRemove, isRemoving, onAskRemove,
           {isLast && <span>{time}</span>}
           {isRemoving && (
             <>
-              <Button size="sm" variant="destructive" onClick={onRemove}>Remove</Button>
+              <Button size="sm" variant="destructive" onClick={onRemove}>{message.deleted ? 'Clear for everyone' : 'Remove'}</Button>
               <Button size="sm" variant="ghost" onClick={onAskRemove}>Keep</Button>
             </>
           )}

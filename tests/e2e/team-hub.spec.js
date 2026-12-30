@@ -60,6 +60,12 @@ async function signIn(page, role, { path = '/', events = [], failSends = 0, repl
             state.messages.push(message);
             return route.fulfill(ok(message));
         }
+        if (is('DELETE', /\/messages\/\d+(\/line)?$/)) {
+            const id = Number(url.pathname.match(/messages\/(\d+)/)[1]);
+            if (url.pathname.endsWith('/line')) state.messages = state.messages.filter((m) => m.id !== id);
+            else Object.assign(state.messages.find((m) => m.id === id), { deleted: true, body: '' });
+            return route.fulfill(ok(null));
+        }
         if (is('POST', /\/signups\/snack$/)) {
             const target = state.events.find((e) => url.pathname.includes(e.id));
             if (target.snackParent) {
@@ -406,4 +412,27 @@ test.describe('without a Google account', () => {
         await expect(nav(page, 'Chat')).toBeVisible();
         expect(state.posts).toEqual([{ code: 'abcd-2345' }, { code: 'abcd-2345' }]);
     });
+});
+
+test.describe('clearing a removed message', () => {
+    for (const role of ['owner', 'coach']) {
+        test(`as ${role}`, async ({ page }) => {
+            await signIn(page, role, { path: `/?hub=chat&team=${TEAM}` });
+            const chat = page.locator('#hubChat');
+            await chat.getByRole('textbox').fill('testing');
+            await chat.getByRole('button', { name: 'Send', exact: true }).click();
+            await chat.getByRole('button', { name: 'Remove message from you' }).click();
+            await chat.getByRole('button', { name: 'Remove', exact: true }).click();
+            await expect(chat.getByText('Message removed')).toBeVisible();
+
+            const clear = chat.getByRole('button', { name: 'Clear removed message from you' });
+            if (role === 'coach') {
+                await expect(clear).toHaveCount(0);
+                return;
+            }
+            await clear.click();
+            await chat.getByRole('button', { name: 'Clear for everyone' }).click();
+            await expect(chat.getByText('Message removed')).toHaveCount(0);
+        });
+    }
 });

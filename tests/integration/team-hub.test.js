@@ -162,6 +162,24 @@ suite('team hub', () => {
             expect(await unread(dad)).toBe(0);
         });
 
+        test('an owner may clear the line a removed message leaves, and nothing else', async () => {
+            const { id } = (await send(mom, 'test')).body.data;
+            const kept = (await send(mom, 'kept')).body.data.id;
+            const clear = (user, messageId, teamId = team.id) =>
+                as(user).delete(`/api/teams/${teamId}/messages/${messageId}/line`);
+            expect((await clear(coach, id)).status).toBe(404);
+            await as(mom).delete(`/api/teams/${team.id}/messages/${id}`);
+
+            expect((await clear(mom, id)).status).toBe(403);
+            await pool.query(`UPDATE team_members SET role = 'coach' WHERE user_id = $1`, [dad.id]);
+            expect((await clear(dad, id)).status).toBe(403);
+            const other = await seedTeam(coach, 'Lions');
+            expect((await clear(coach, id, other.id)).status).toBe(404);
+
+            expect((await clear(coach, id)).status).toBe(200);
+            expect((await read(mom)).data.map(m => m.id)).toEqual([kept]);
+        });
+
         test('pages back through a long chat', async () => {
             await pool.query(
                 `INSERT INTO team_messages (team_id, user_id, client_id, body)

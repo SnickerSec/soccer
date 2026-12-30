@@ -363,6 +363,28 @@ router.delete('/api/teams/:teamId/messages/:messageId', requireTeamAccess('famil
     }
 });
 
+// Takes away the line a removed message leaves. Only an owner, and only once
+// it has been removed: the line is how the team knows something was taken down.
+router.delete('/api/teams/:teamId/messages/:messageId/line', requireTeamAccess('owner'), async (req, res) => {
+    const messageId = Number(req.params.messageId);
+    if (!Number.isSafeInteger(messageId)) {
+        return res.status(400).json({ success: false, error: 'Unknown message' });
+    }
+    try {
+        const { rowCount } = await pool.query(
+            'DELETE FROM team_messages WHERE id = $1 AND team_id = $2 AND deleted_at IS NOT NULL',
+            [messageId, req.params.teamId]
+        );
+        if (rowCount === 0) {
+            return res.status(404).json({ success: false, error: 'No removed message to clear' });
+        }
+        broadcast(req.params.teamId, 'messages');
+        res.json({ success: true });
+    } catch (error) {
+        fail(res, 'Clear removed message', error);
+    }
+});
+
 // The link families join by. The same one until it expires or is reset.
 router.post('/api/teams/:teamId/family-link', requireTeamAccess('owner'), async (req, res) => {
     try {

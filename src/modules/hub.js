@@ -32,7 +32,8 @@ export const hubApi = {
         call('get', `${team(teamId)}/messages${before ? `?before=${before}` : ''}`),
     send: (teamId, message) => call('post', `${team(teamId)}/messages`, message),
     markRead: (teamId, lastId) => call('put', `${team(teamId)}/messages/read`, { lastId }),
-    remove: (teamId, id) => call('delete', `${team(teamId)}/messages/${id}`)
+    remove: (teamId, id) => call('delete', `${team(teamId)}/messages/${id}`),
+    clearRemoved: (teamId, id) => call('delete', `${team(teamId)}/messages/${id}/line`)
 };
 
 export const isPractice = event => event?.eventType === 'practice';
