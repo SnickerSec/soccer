@@ -220,10 +220,13 @@ comments, which are a coach's words about other people's children. A route opene
 to `family` must return nothing about an individual player, and no e-mail
 addresses, which is why the member list is not one of them.
 
-A team must always keep one owner. Nothing grants the role, so a team with none
+An owner changes a member's role, up to making another owner, with
+`PUT .../members/:memberId/role`. Somebody who joined by name stays `family`.
+
+A team must always keep one owner. Only an owner grants the role, so a team with none
 cannot be renamed, invited to, administered or even deleted — it would sit in
-every member's list with the roster and season history inside. Both routes that
-could remove the last one refuse: `DELETE .../members/:memberId` and
+every member's list with the roster and season history inside. Every route that
+could remove the last one refuses: the role change, `DELETE .../members/:memberId` and
 `DELETE .../membership`, the latter being how any member leaves a team on their
 own.
 

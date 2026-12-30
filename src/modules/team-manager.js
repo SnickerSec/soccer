@@ -70,6 +70,17 @@ export async function removeMember(teamId, memberId) {
 }
 
 /**
+ * Change a member's role
+ */
+export async function changeMemberRole(teamId, memberId, role) {
+    try {
+        return await api.put(`/api/teams/${teamId}/members/${memberId}/role`, { role });
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+/**
  * Leave a team.
  *
  * Goes to /membership rather than looking up your own member id and passing it

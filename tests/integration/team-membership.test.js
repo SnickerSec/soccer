@@ -66,6 +66,65 @@ describeDb('team membership against PostgreSQL', () => {
         request(app).delete(`/api/teams/${team.id}/members/${memberId}`);
     const leave = (app) => request(app).delete(`/api/teams/${team.id}/membership`);
 
+    describe('changing a role', () => {
+        const setRole = (app, memberId, role) =>
+            request(app).put(`/api/teams/${team.id}/members/${memberId}/role`).send({ role });
+        const roleOf = async (user) =>
+            (await pool.query('SELECT role FROM team_members WHERE user_id = $1', [user.id])).rows[0].role;
+
+        test('an owner can move someone to any role, and hand the team over', async () => {
+            const other = await seedUser('other@example.com');
+            await addMember(team, other, 'family');
+            const id = await memberIdOf(other);
+            for (const role of ['viewer', 'coach', 'family', 'owner']) {
+                expect((await setRole(ownerApp, id, role)).status).toBe(200);
+                expect(await roleOf(other)).toBe(role);
+            }
+            expect((await setRole(ownerApp, await memberIdOf(owner), 'coach')).status).toBe(200);
+            expect(await ownerCount()).toBe(1);
+        });
+
+        test('the only owner stays one', async () => {
+            const res = await setRole(ownerApp, await memberIdOf(owner), 'coach');
+            expect(res.status).toBe(409);
+            expect(await roleOf(owner)).toBe('owner');
+            expect(await idleInTransactionCount()).toBe(0);
+        });
+
+        test('two owners demoting each other at once leave one', async () => {
+            const second = await seedUser('second@example.com');
+            await addMember(team, second, 'owner');
+            const [mine, theirs] = [await memberIdOf(owner), await memberIdOf(second)];
+            await Promise.all([setRole(ownerApp, theirs, 'coach'), setRole(appFor(second), mine, 'coach')]);
+            expect(await ownerCount()).toBe(1);
+        });
+
+        test('a coach cannot, not even for themselves', async () => {
+            const coach = await seedUser('coach@example.com');
+            await addMember(team, coach, 'coach');
+            expect((await setRole(appFor(coach), await memberIdOf(coach), 'owner')).status).toBe(403);
+            expect(await roleOf(coach)).toBe('coach');
+        });
+
+        test('somebody who joined by name stays family', async () => {
+            const guest = await seedUser('guest@example.com');
+            await pool.query('UPDATE profiles SET is_guest = TRUE WHERE id = $1', [guest.id]);
+            await addMember(team, guest, 'family');
+            expect((await setRole(ownerApp, await memberIdOf(guest), 'viewer')).status).toBe(403);
+            expect(await roleOf(guest)).toBe('family');
+        });
+
+        test('refuses made-up roles, and members of other teams', async () => {
+            const stranger = await seedUser('stranger@example.com');
+            const otherTeam = await seedTeam(stranger, 'Lions');
+            const { rows } = await pool.query('SELECT id FROM team_members WHERE team_id = $1', [otherTeam.id]);
+            expect((await setRole(ownerApp, rows[0].id, 'family')).status).toBe(404);
+            for (const role of ['admin', 'toString', undefined, ['owner']]) {
+                expect((await setRole(ownerApp, await memberIdOf(owner), role)).status).toBe(400);
+            }
+        });
+    });
+
     describe('removing a member', () => {
         test('an owner can remove a coach', async () => {
             const coach = await seedUser('coach@example.com');

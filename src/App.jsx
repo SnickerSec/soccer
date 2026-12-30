@@ -2293,6 +2293,7 @@ export default function App() {
         teams={teams}
         initialTeamId={teamModalInitialTeamId}
         initialView={teamModalInitialView}
+        currentUserId={currentUser?.id}
         onTeamsUpdated={refreshTeams}
         onSelectTeam={handleSelectTeam}
       />

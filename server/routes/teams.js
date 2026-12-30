@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import pool from '../db.js';
-import { requireAuth, requireTeamAccess } from '../middleware.js';
+import { requireAuth, requireTeamAccess, ROLE_HIERARCHY } from '../middleware.js';
 
 const router = Router();
 
@@ -243,6 +243,75 @@ router.delete('/api/teams/:teamId/members/:memberId', requireTeamAccess('owner')
         }
         console.error('Remove member error:', error);
         res.status(500).json({ success: false, error: 'Failed to remove member' });
+    } finally {
+        client.release();
+    }
+});
+
+// Change what a member may do, including making them an owner
+router.put('/api/teams/:teamId/members/:memberId/role', requireTeamAccess('owner'), async (req, res) => {
+    const { teamId, memberId } = req.params;
+    const role = req.body?.role;
+    if (typeof role !== 'string' || !Object.hasOwn(ROLE_HIERARCHY, role)) {
+        return res.status(400).json({ success: false, error: 'Unknown role' });
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        // Same order of locks as removing a member: the row, then the team
+        const target = await client.query(
+            `SELECT tm.role, p.is_guest
+             FROM team_members tm
+             JOIN profiles p ON p.id = tm.user_id
+             WHERE tm.id = $1 AND tm.team_id = $2 AND tm.joined_at IS NOT NULL
+             FOR UPDATE OF tm`,
+            [memberId, teamId]
+        );
+
+        if (target.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Member not found' });
+        }
+
+        // The other roles read ratings and evaluations, so they need a known person
+        if (target.rows[0].is_guest && role !== 'family') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                success: false,
+                error: 'They joined by name. They need to sign in with Google to be more than family.'
+            });
+        }
+
+        if (target.rows[0].role === 'owner' && role !== 'owner') {
+            // Two owners demoting each other must not leave the team with none
+            await client.query('SELECT id FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+            const owners = await client.query(
+                `SELECT count(*)::int AS count FROM team_members
+                 WHERE team_id = $1 AND role = 'owner' AND joined_at IS NOT NULL`,
+                [teamId]
+            );
+            if (owners.rows[0].count <= 1) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({
+                    success: false,
+                    error: 'A team must keep one owner. Make someone else an owner first.'
+                });
+            }
+        }
+
+        await client.query('UPDATE team_members SET role = $1 WHERE id = $2', [role, memberId]);
+        await client.query('COMMIT');
+        res.json({ success: true, data: { id: memberId, role } });
+    } catch (error) {
+        try {
+            await client.query('ROLLBACK');
+        } catch (rollbackError) {
+            console.error('Rollback failed after change role error:', rollbackError);
+        }
+        console.error('Change role error:', error);
+        res.status(500).json({ success: false, error: 'Failed to change the role' });
     } finally {
         client.release();
     }

@@ -134,6 +134,43 @@ test.describe('Team dialog: create and edit', () => {
         await expectAppStillMounted(page);
     });
 
+    test('an owner changes a role, but not that of the last owner or a guest', async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 740 });
+        await page.route('**/api/teams/team-1/members', (route) => route.fulfill({
+            json: {
+                success: true,
+                data: [
+                    { id: 'm1', role: 'owner', userId: 'user-1', displayName: 'Coach' },
+                    { id: 'm2', role: 'viewer', userId: 'user-2', displayName: 'Sam' },
+                    { id: 'm3', role: 'family', userId: 'user-3', displayName: 'Nana', isGuest: true },
+                ],
+            },
+        }));
+        /** @type {any} */
+        let put = null;
+        await page.route('**/api/teams/team-1/members/m2/role', async (route) => {
+            put = route.request().postDataJSON();
+            await route.fulfill({ json: { success: true, data: { id: 'm2', role: put.role } } });
+        });
+        await signIn(page, [{ id: 'team-1', name: 'Tigers', role: 'owner', ageDivision: '10U' }]);
+        await page.evaluate(() => window.lineupGenerator.showTeamDetails('team-1'));
+
+        const roles = page.locator('#memberList').getByRole('combobox');
+        await expect(roles).toHaveCount(1);
+        await page.getByRole('combobox', { name: 'Role of Sam' }).click();
+        await page.getByRole('option', { name: 'Owner' }).click();
+        expect(put).toBeNull();
+        await page.screenshot({ path: test.info().outputPath('confirm.png') });
+        await page.getByRole('button', { name: 'Change to Owner' }).click();
+
+        // With a second owner, the first may step down too
+        await expect(roles).toHaveCount(2);
+        expect(put).toEqual({ role: 'owner' });
+        await expect(page.getByRole('combobox', { name: 'Role of Sam' })).toHaveText('Owner');
+        await page.screenshot({ path: test.info().outputPath('members.png') });
+        await expectAppStillMounted(page);
+    });
+
     test('shows an error toast when loading team members fails', async ({ page }) => {
         await page.route('**/api/teams/team-1/members', (route) =>
             route.fulfill({

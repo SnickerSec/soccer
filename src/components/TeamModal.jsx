@@ -49,9 +49,17 @@ import {
   leaveTeam,
   generateInviteLink,
   removeMember,
+  changeMemberRole,
 } from '@/modules/team-manager';
 import { copyText } from '@/modules/clipboard';
 import { toast } from 'sonner';
+
+const ROLES = [
+  { value: 'family', label: 'Family', can: 'see the schedule, snack sign-up and team chat, and nothing about individual players' },
+  { value: 'viewer', label: 'Viewer', can: 'see everything, including player ratings and evaluations, but not change it' },
+  { value: 'coach', label: 'Coach', can: 'see player ratings and evaluations, and change the roster, games and schedule' },
+  { value: 'owner', label: 'Owner', can: 'do everything you can: invite and remove people, change roles, and delete the team' },
+];
 
 export function TeamModal({
   isOpen,
@@ -60,6 +68,7 @@ export function TeamModal({
   teams = [],
   initialTeamId = null,
   initialView = 'list',
+  currentUserId = null,
   onTeamsUpdated,
   onSelectTeam,
 }) {
@@ -238,6 +247,32 @@ export function TeamModal({
           }
         } catch (e) {
           toast.error('Failed to remove member');
+        }
+      },
+    });
+  };
+
+  const handleChangeRole = (member, role) => {
+    if (!selectedTeam || role === member.role) return;
+    const { label, can } = ROLES.find((r) => r.value === role);
+    const isMe = member.userId === currentUserId;
+    const name = isMe ? 'you' : member.displayName || member.email;
+    setConfirmDialog({
+      title: `Change ${isMe ? 'your role' : name} to ${label}?`,
+      description: `${isMe ? 'You' : 'They'} will be able to ${can}.${
+        isMe ? ' Only another owner can change it back.' : ''}`,
+      confirmText: `Change to ${label}`,
+      onConfirm: async () => {
+        const res = await changeMemberRole(selectedTeam.id, member.id, role);
+        if (!res.success) {
+          toast.error(res.error || 'Failed to change the role');
+          return;
+        }
+        toast.success(`${isMe ? 'You are' : `${name} is`} now ${label}`);
+        setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, role } : m)));
+        if (isMe) {
+          setSelectedTeam((prev) => ({ ...prev, role }));
+          onTeamsUpdated();
         }
       },
     });
@@ -453,9 +488,9 @@ export function TeamModal({
                   {members.map((member) => (
                     <div
                       key={member.id}
-                      className="flex items-center justify-between p-2 rounded-md bg-muted/40 text-xs"
+                      className="flex items-center justify-between gap-2 p-2 rounded-md bg-muted/40 text-xs"
                     >
-                      <div className="flex items-center gap-2 truncate">
+                      <div className="flex min-w-0 flex-1 items-center gap-2 truncate">
                         <Avatar className="h-6 w-6">
                           <AvatarImage src={member.avatarUrl} alt="" />
                           <AvatarFallback>
@@ -472,6 +507,22 @@ export function TeamModal({
                         </div>
                       </div>
 
+                      {/* Somebody in by name can only be family, and the last owner only owner */}
+                      {isOwner && !member.isGuest && !(member.role === 'owner' && ownerCount <= 1) && (
+                        <Select value={member.role} onValueChange={(role) => handleChangeRole(member, role)}>
+                          <SelectTrigger
+                            className="h-8 w-24 shrink-0 text-xs"
+                            aria-label={`Role of ${member.displayName || member.email}`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ROLES.map(({ value, label }) => (
+                              <SelectItem key={value} value={value}>{label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
                       {selectedTeam.role === 'owner' && member.role !== 'owner' && (
                         <Button
                           type="button"
