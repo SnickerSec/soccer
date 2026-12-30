@@ -63,6 +63,11 @@ players and games; `tests/server/players-games.test.js` covers that.
 Invitations are single-use rows with a 24-byte `base64url` token and an expiry
 between 1 and 30 days. An owner cannot mint an `owner` invitation.
 
+`GET /api/calendar/:token.ics` is the one route that shows a schedule without a
+session, since a calendar app cannot sign in. The 24-byte token is one member's
+own, goes with their membership, and can be replaced. The feed names no other
+member and no player.
+
 ## Request protections
 
 - **CSRF** — `csrf-sync` guards every state-changing `/api` route. `GET`, `HEAD`

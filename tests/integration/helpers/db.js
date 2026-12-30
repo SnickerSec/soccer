@@ -70,6 +70,7 @@ export const settingsRoutes = hasDb ? (await import('../../../server/routes/sett
 export const fixtureRoutes = hasDb ? (await import('../../../server/routes/fixtures.js')).default : null;
 
 export const guestRoutes = hasDb ? (await import('../../../server/routes/guests.js')).default : null;
+export const calendarRoutes = hasDb ? (await import('../../../server/routes/calendar.js')).default : null;
 export const hubRoutes = hasDb ? (await import('../../../server/routes/hub.js')).default : null;
 
 /**

@@ -21,7 +21,7 @@ const event = (fields) => ({
 });
 
 async function signIn(page, role, { path = '/', events = [], failSends = 0, replies = null } = {}) {
-    const state = { events, replies, replied: [], messages: [], sent: [], puts: [], bulk: [], manyPuts: [], unread: 0, failSends };
+    const state = { events, replies, replied: [], messages: [], sent: [], puts: [], bulk: [], manyPuts: [], calendars: [], unread: 0, failSends };
     const user = { id: 'me', email: 'kim@example.com', displayName: 'Kim Lee' };
     const ok = (data, more = {}) => ({ json: { success: true, data, ...more } });
 
@@ -91,6 +91,10 @@ async function signIn(page, role, { path = '/', events = [], failSends = 0, repl
         if (is('PUT', /\/api\/fixtures\//)) {
             state.puts.push(body());
             return route.fulfill(ok(state.events[0]));
+        }
+        if (is('POST', /\/calendar$/)) {
+            state.calendars.push(body());
+            return route.fulfill(ok({ url: `https://shinguard.app/api/calendar/tok${state.calendars.length}.ics` }));
         }
         if (is('POST', /\/family-link$/)) return route.fulfill(ok({ url: 'http://x/?invite=abc', expiresAt: new Date().toISOString() }));
         return route.fulfill(ok(null));
@@ -191,6 +195,54 @@ test.describe('as a family', () => {
         await expect(nav(page, 'Chat')).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     });
+});
+
+test.describe('adding the team to a calendar', () => {
+    const openDialog = async (page) => {
+        await page.getByRole('button', { name: 'Add to calendar' }).click();
+        await expect(page.getByLabel('Calendar link')).toHaveValue(/tok1\.ics$/);
+        return page.locator('#calendarDialog');
+    };
+
+    test('on a computer both kinds are a click, and the link can be replaced', async ({ page }) => {
+        const state = await signIn(page, 'family');
+        const dialog = await openDialog(page);
+        await expect(dialog.getByRole('link', { name: /Apple Calendar/ }))
+            .toHaveAttribute('href', 'webcal://shinguard.app/api/calendar/tok1.ics');
+        await expect(dialog.getByRole('link', { name: 'Add to Google Calendar' })).toHaveAttribute(
+            'href', 'https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fshinguard.app%2Fapi%2Fcalendar%2Ftok1.ics');
+        // Nothing to download from an empty schedule
+        await expect(dialog.getByRole('button', { name: /Download a copy/ })).toHaveCount(0);
+
+        await dialog.getByRole('button', { name: 'Replace this link' }).click();
+        expect(state.calendars).toEqual([{ reset: false }]);
+        await dialog.getByRole('button', { name: 'Make a new link' }).click();
+        await expect(page.getByLabel('Calendar link')).toHaveValue(/tok2\.ics$/);
+        expect(state.calendars[1]).toEqual({ reset: true });
+    });
+
+    for (const [phone, userAgent, apple] of [
+        ['an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1', 1],
+        ['an Android phone', 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36', 0],
+    ]) {
+        test.describe(`on ${phone}`, () => {
+            test.use({ userAgent, hasTouch: true, isMobile: true });
+            test('only what works there is offered', async ({ page }) => {
+                await signIn(page, 'family', { events: [event({ id: 'g1', gameDate: day(2) })] });
+                await page.setViewportSize({ width: 320, height: 640 });
+                const dialog = await openDialog(page);
+                await expect(dialog.getByRole('link', { name: 'Add to Apple Calendar' })).toHaveCount(apple);
+                await expect(dialog.getByRole('link', { name: 'Add to Google Calendar' })).toHaveCount(0);
+                await expect(dialog).toContainText('Google only adds calendars from a computer');
+                const close = await dialog.getByRole('button', { name: 'Close' }).boundingBox();
+                const intro = await dialog.getByText(/show up on their own/).boundingBox();
+                expect(intro.x + intro.width).toBeLessThanOrEqual(close.x + 1);
+                await dialog.getByRole('button', { name: /Download a copy/ }).scrollIntoViewIfNeeded();
+                await expect(dialog.getByRole('button', { name: /Download a copy/ })).toBeInViewport();
+                expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+            });
+        });
+    }
 });
 
 test.describe('as a coach', () => {

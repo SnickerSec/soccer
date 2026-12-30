@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { InstallCard } from '@/components/InstallCard';
 import { useInstall } from '@/hooks/useInstall';
 import { NotificationsCard } from './NotificationsCard';
+import { CalendarDialog } from './CalendarDialog';
 
 const DUTIES = [
   { id: 'snack', label: 'Snack', name: 'snackParent', userId: 'snackUserId', Icon: Cookie },
@@ -32,6 +33,7 @@ export function HubEvents({ hub, user, team, ageDivision }) {
   const [naming, setNaming] = useState(null);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(null);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const { nudge: offerInstall } = useInstall();
 
   if (!hub.events) {
@@ -84,7 +86,7 @@ export function HubEvents({ hub, user, team, ageDivision }) {
     change(event, duty, true);
   };
 
-  const handleCalendar = () => {
+  const handleDownload = () => {
     downloadTextFile(
       exportFilename(team.name || 'Team', 'ics'),
       generateSeasonIcs(events, team.name, ageDivision),
@@ -96,12 +98,17 @@ export function HubEvents({ hub, user, team, ageDivision }) {
     <div className="space-y-3 pb-4" id="hubEvents">
       <div className="flex items-center justify-between gap-2">
         <h2 className="truncate text-lg font-semibold">{team.name}</h2>
-        {events.length > 0 && (
-          <Button variant="outline" size="sm" onClick={handleCalendar} className="shrink-0 gap-1.5 text-xs">
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" /> Add to calendar
-          </Button>
-        )}
+        <Button variant="outline" size="sm" onClick={() => setIsCalendarOpen(true)} className="shrink-0 gap-1.5 text-xs">
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" /> Add to calendar
+        </Button>
       </div>
+      <CalendarDialog
+        key={team.id}
+        team={team}
+        isOpen={isCalendarOpen}
+        onClose={() => setIsCalendarOpen(false)}
+        onDownload={events.length > 0 ? handleDownload : null}
+      />
 
       {/* One request at a time, or the events start halfway down a phone */}
       {offerInstall ? <InstallCard dismissible isGuest={user.isGuest} /> : <NotificationsCard dismissible />}

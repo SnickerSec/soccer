@@ -21,6 +21,7 @@ export const hubApi = {
     saveMine: (teamId, prefs) => call('put', `${team(teamId)}/hub/me`, prefs),
     saveReminders: (teamId, settings) => call('put', `${team(teamId)}/hub/reminders`, settings),
     familyLink: (teamId, reset = false) => call('post', `${team(teamId)}/family-link`, { reset }),
+    calendarLink: (teamId, reset = false) => call('post', `${team(teamId)}/calendar`, { reset }),
     events: teamId => call('get', `${team(teamId)}/fixtures`),
     signUp: (eventId, duty) => call('post', `/api/fixtures/${eventId}/signups/${duty}`),
     backOut: (eventId, duty) => call('delete', `/api/fixtures/${eventId}/signups/${duty}`),
@@ -35,6 +36,13 @@ export const hubApi = {
     remove: (teamId, id) => call('delete', `${team(teamId)}/messages/${id}`),
     clearRemoved: (teamId, id) => call('delete', `${team(teamId)}/messages/${id}/line`)
 };
+
+/** The address that opens a calendar app and offers to subscribe. */
+export const webcalUrl = url => url.replace(/^https?:/, 'webcal:');
+
+/** Google Calendar's page for adding one, which works on a computer only. */
+export const googleCalendarUrl = url =>
+    `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl(url))}`;
 
 export const isPractice = event => event?.eventType === 'practice';
 

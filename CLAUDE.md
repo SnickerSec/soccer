@@ -118,7 +118,8 @@ are copied into the build as-is.
 │       ├── invites.js          # Team invitations (/api/invites/*)
 │       ├── fixtures.js         # Matches, practices and snack sign-ups
 │       ├── hub.js              # Chat, notifications, the family link
-│       └── guests.js           # Joining by name, and codes for another device
+│       ├── guests.js           # Joining by name, and codes for another device
+│       └── calendar.js         # The calendar each member can subscribe to
 ├── index.html          # Vite entry point
 ├── src/                # React frontend
 │   ├── main.jsx        # Mounts App
@@ -338,6 +339,22 @@ variable to set. Replacing them silently invalidates every subscription. A
 subscription is an address the server will POST to and comes from the client, so
 `isPushEndpoint` allows only the browsers' own push services. On an iPhone, push
 needs the app on the Home Screen, and `NotificationsCard` says so.
+
+### The calendar feed
+
+"Add to calendar" subscribes to `GET /api/calendar/:token.ics`, built by
+`server/calendar.js`, so a moved game moves on the phone. An event's UID is its
+fixture id and nothing else; the downloaded `.ics` puts the time in the UID and
+would show a moved game twice.
+
+A calendar app cannot sign in, so the address is the key. It is one member's own,
+in `team_members.calendar_token`, and goes when they leave. The feed is copied to
+Google or Apple, so it says what its owner is bringing and names nobody else.
+
+A canceled event stays, titled CANCELED: `STATUS:CANCELLED` makes some calendars
+drop it without a word. An error answers 500 and never an empty calendar, which
+would clear the phone. How often to look is the calendar app's choice, so this
+does not stand in for the notifications.
 
 ### Installing the app
 

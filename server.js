@@ -23,6 +23,7 @@ import inviteRoutes from './server/routes/invites.js';
 import fixtureRoutes from './server/routes/fixtures.js';
 import hubRoutes from './server/routes/hub.js';
 import guestRoutes from './server/routes/guests.js';
+import calendarRoutes from './server/routes/calendar.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -176,6 +177,7 @@ app.use(inviteRoutes);
 app.use(fixtureRoutes);
 app.use(hubRoutes);
 app.use(guestRoutes);
+app.use(calendarRoutes);
 
 // CSRF error handler
 app.use((err, req, res, next) => {

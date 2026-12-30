@@ -7,7 +7,7 @@ import { describe, test, expect, beforeAll, beforeEach, afterAll } from '@jest/g
 import request from 'supertest';
 import {
     hasDb, pool, applySchema, truncateAll, seedUser, seedTeam, addMember,
-    hubRoutes, fixtureRoutes, inviteRoutes, playerRoutes, gameRoutes, settingsRoutes, teamRoutes
+    hubRoutes, fixtureRoutes, inviteRoutes, playerRoutes, gameRoutes, settingsRoutes, teamRoutes, calendarRoutes
 } from './helpers/db.js';
 import { buildApp } from '../helpers/test-app.js';
 
@@ -494,6 +494,65 @@ suite('team hub', () => {
             expect((await put({ timezone: 'Europe/Paris', onlyIfUnset: true })).body.data.timezone).toBe('Pacific/Honolulu');
             expect((await put({ timezone: 'Europe/Paris' })).body.data.timezone).toBe('Europe/Paris');
             expect((await put({ timezone: 'Nope' })).status).toBe(400);
+        });
+    });
+
+    describe('calendar', () => {
+        const link = async (user, body = {}) => {
+            const res = await as(user, calendarRoutes).post(`/api/teams/${team.id}/calendar`).send(body);
+            return res.body.data && new URL(res.body.data.url).pathname;
+        };
+        // Signed in as nobody, as a calendar app is
+        const fetchFeed = path => as(null, calendarRoutes).get(path);
+        const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+
+        test('a moved game keeps its identity, and an unchanged schedule is not sent twice', async () => {
+            await pool.query("UPDATE teams SET timezone = 'Pacific/Honolulu' WHERE id = $1", [team.id]);
+            const event = await addEvent({ game_date: soon });
+            const path = await link(mom);
+            const before = await fetchFeed(path);
+            expect(before.status).toBe(200);
+            expect(before.headers['content-type']).toMatch(/^text\/calendar/);
+            expect(before.text).toContain(`UID:${event.id}@shinguard.app`);
+            expect((await fetchFeed(path).set('If-None-Match', before.headers.etag)).status).toBe(304);
+
+            await as(coach, fixtureRoutes).put(`/api/fixtures/${event.id}`).send({ gameTime: '10:00' });
+            const after = await fetchFeed(path).set('If-None-Match', before.headers.etag);
+            expect(after.status).toBe(200);
+            expect(after.text).toContain(`UID:${event.id}@shinguard.app`);
+            // 10am in Honolulu
+            expect(after.text).toContain(`DTSTART:${soon.replace(/-/g, '')}T200000Z`);
+        });
+
+        test('tells each what they are bringing, and nobody else', async () => {
+            const event = await addEvent({ game_date: soon });
+            await as(mom, fixtureRoutes).post(`/api/fixtures/${event.id}/signups/snack`);
+            expect((await fetchFeed(await link(mom))).text).toContain("You're bringing the snack.");
+            const dads = (await fetchFeed(await link(dad))).text;
+            expect(dads).not.toMatch(/bringing|snack|mom/i);
+        });
+
+        test('is one address per member until replaced, and ends with the membership', async () => {
+            const first = await link(mom);
+            expect(await link(mom)).toBe(first);
+            expect(await link(dad)).not.toBe(first);
+
+            const second = await link(mom, { reset: true });
+            expect((await fetchFeed(first)).status).toBe(404);
+            expect((await fetchFeed(second)).status).toBe(200);
+            await as(mom, teamRoutes).delete(`/api/teams/${team.id}/membership`);
+            expect((await fetchFeed(second)).status).toBe(404);
+        });
+
+        test('is not for strangers, and shows one team', async () => {
+            expect(await link(await seedUser('x@example.com'))).toBeUndefined();
+            const other = await seedTeam(coach, 'Lions');
+            await pool.query(
+                "INSERT INTO fixtures (team_id, game_date, opponent) VALUES ($1, $2, 'Secret')", [other.id, soon]);
+            expect((await fetchFeed(await link(coach))).text).not.toContain('Secret');
+            for (const bad of ['null', 'undefined', '%00', 'x'.repeat(500)]) {
+                expect((await fetchFeed(`/api/calendar/${bad}.ics`)).status).not.toBe(200);
+            }
         });
     });
 
